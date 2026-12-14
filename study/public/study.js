@@ -27,8 +27,10 @@ const storage = {
   },
 };
 
+// Browser state is kept per course: the server names the course on <body data-ns>.
+const NS = `cf.${document.body.dataset.ns || "course"}`;
 // Practice timer state (see timer() below), declared before the page code runs.
-const TIMER_KEY = "ex188.study.timer";
+const TIMER_KEY = `${NS}.timer`;
 let pill = null,
   ticker = null;
 
@@ -36,7 +38,7 @@ let pill = null,
 // Remember the last page read; offer it on the home page. Only links the server
 // rendered into the finder are used, so a stored value cannot create a link.
 function lastPage() {
-  const key = "ex188.study.last";
+  const key = `${NS}.last`;
   const page = document.body.dataset.page;
   if (page?.endsWith(".md")) {
     storage.set(key, page);
@@ -54,7 +56,7 @@ function lastPage() {
 
 // Lessons have no checker, so "read" is the learner's own mark, kept in this browser.
 function readMarks() {
-  const key = "ex188.study.read";
+  const key = `${NS}.read`;
   let read;
   try {
     const stored = JSON.parse(storage.get(key) ?? "[]");
@@ -106,7 +108,7 @@ function tick(el) {
 function examDay() {
   const box = document.querySelector("[data-exam]");
   if (!box) return;
-  const key = "ex188.study.exam";
+  const key = `${NS}.exam`;
   const input = box.querySelector("[data-exam-date]"),
     count = box.querySelector("[data-exam-count]"),
     label = box.querySelector("[data-exam-label]");
@@ -320,7 +322,6 @@ function contents() {
 // this machine or in the lab. Output streams into one console; the result updates the page.
 const RUNNING = {
   check: "Checking…",
-  lab: "Checking in the lab…",
   setup: "Setting up…",
   mark: "Recording…",
   unmark: "Removing the record…",
@@ -406,7 +407,7 @@ function runs() {
     verdict.textContent = "";
     panel.scrollIntoView({ block: "nearest", behavior: motion() ? "smooth" : "auto" });
     try {
-      const response = await fetch(action === "lab" ? `/check/${id}` : `/run/${action}/${id}`, {
+      const response = await fetch(`/run/${action}/${id}`, {
         method: "POST",
         headers: { "X-Study-CSRF": csrf },
       });
@@ -435,12 +436,12 @@ function runs() {
     const { status } = result;
     panel.dataset.state = status;
     badge.textContent = RESULT[status] ?? status;
-    const what = id.startsWith("mock") ? `Mock exam ${id.slice(4)}` : `Drill ${id}`;
+    const what = taskTitle(id);
     const failed = all(".l-fail", log).length;
     verdict.textContent =
       {
         pass: `${what} passed. It's recorded in your progress.`,
-        partial: "Nothing failed, but some steps need another host, so it's recorded as a partial pass.",
+        partial: "Nothing failed, but some checks can't run on this machine, so it's recorded as a partial pass. The SKIP lines say what they need.",
         fail: `${failed === 1 ? "One check" : `${failed || "Some"} checks`} failed. The FAIL lines say what to fix; check again when you're ready.`,
         skip: "Nothing could be checked on this machine. The SKIP lines say where to run it.",
         error: "The script stopped with an error. The output above shows why.",
@@ -529,11 +530,11 @@ function celebrate(burst) {
 
 // A practice timer against the task sheet's target time. It keeps running across pages and
 // reloads (one at a time), and stops when the task is recorded as passed.
-const taskTitle = (id) => (id.startsWith("mock") ? `Mock exam ${id.slice(4)}` : `Drill ${id}`);
+const taskTitle = (id) => (id.startsWith("mock-") ? `Mock exam ${id.slice(5).toUpperCase()}` : `Drill ${id}`);
 function readTimer() {
   try {
     const t = JSON.parse(storage.get(TIMER_KEY));
-    if (/^(\d\d|mock[12])$/.test(t?.id) && Number.isFinite(t.start) && t.minutes > 0 && t.minutes <= 600) return t;
+    if (/^(\d\d|mock-[a-z0-9]+)$/.test(t?.id) && Number.isFinite(t.start) && t.minutes > 0 && t.minutes <= 600) return t;
   } catch {}
   return null;
 }
@@ -655,7 +656,7 @@ function extras() {
     if (!e.target.closest("[data-extras]")) return;
     const on = !extrasOn();
     document.documentElement.classList.toggle("extras", on);
-    document.cookie = `ex188_extras=${on ? 1 : 0}; Path=/; SameSite=Strict; Max-Age=31536000`;
+    document.cookie = `${document.body.dataset.ns || "course"}_extras=${on ? 1 : 0}; Path=/; SameSite=Strict; Max-Age=31536000`;
     if (!on) for (const x of all(".extra.open")) x.classList.remove("open");
     paint();
   });
@@ -688,7 +689,7 @@ function environment() {
   const choice = document.querySelector("[data-env-choice]");
   if (!control || !choice) return;
   const status = control.querySelector("[data-env-status]");
-  const key = "ex188.study.environment";
+  const key = `${NS}.environment`;
   const valid = new Set(["mac", "windows", "linux", "all"]);
   const paint = (value) => {
     choice.value = value;
@@ -746,7 +747,7 @@ examDay();
 function headerExam() {
   const el = document.querySelector("[data-header-exam]");
   if (!el) return;
-  const [y, m, d] = (storage.get("ex188.study.exam") ?? "").split("-").map(Number);
+  const [y, m, d] = (storage.get(`${NS}.exam`) ?? "").split("-").map(Number);
   if (!d) return;
   const now = new Date();
   const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
@@ -766,11 +767,11 @@ function railToggle() {
     page.classList.toggle("rail-off", !open);
     button.setAttribute("aria-pressed", String(open));
   };
-  let open = storage.get("ex188.study.rail") !== "off";
+  let open = storage.get(`${NS}.rail`) !== "off";
   show(open);
   button.addEventListener("click", () => {
     open = !open;
-    storage.set("ex188.study.rail", open ? "on" : "off");
+    storage.set(`${NS}.rail`, open ? "on" : "off");
     show(open);
   });
 }

@@ -7,61 +7,54 @@ import dockerfile from 'highlight.js/lib/languages/dockerfile';
 import ini from 'highlight.js/lib/languages/ini';
 import javascript from 'highlight.js/lib/languages/javascript';
 import json from 'highlight.js/lib/languages/json';
+import markdown from 'highlight.js/lib/languages/markdown';
+import python from 'highlight.js/lib/languages/python';
+import typescript from 'highlight.js/lib/languages/typescript';
 import yaml from 'highlight.js/lib/languages/yaml';
 import { DomUtils as dom, parseDocument } from 'htmlparser2';
 import MarkdownIt from 'markdown-it';
 import sanitizeHtml from 'sanitize-html';
+import { splitFrontmatter } from '../lib/course.mjs';
 import { commandIndexPath, parseCommandIndex, searchRecords } from './commands.mjs';
 
-// A content manifest, not a filesystem browser. A new course file must be
-// both tracked and reviewed here before it can enter the reader.
-const lessons = `
-  00-roadmap 01-environments 02-first-run 10-containerfile 20-run-inspect-logs
-  21-lifecycle 30-volumes 31-rootless-security 40-registries 41-tags-and-backups
-  42-image-trust 50-networks-pods 51-secrets-config 52-compose 53-stack-three-ways
-  60-persistence-quadlet 61-expose-apps 70-troubleshooting 80-exam-strategy
-  81-cheat-sheet 82-command-cheat-sheets 90-kubernetes-bridge 91-openshift
-  92-rosa-capstone references self-check
-`.trim().split(/\s+/);
-const drills = `
-  01-containerfile 02-run-and-expose 03-volumes 04-registries 05-image-backup
-  06-inspect-logs 07-network-stack 08-pod-secrets 09-kube-yaml
-  10-quadlet-persistence 11-troubleshooting 12-firewall-expose 13-events
-  14-security 15-configuration 16-tls-registry 17-registries-conf 18-lifecycle
-  19-dependencies 20-fix-kube-yaml 21-advanced-containerfile 22-compose
-  23-connect-and-debug 24-cli-image 25-restore-volume 26-repair-dns
-  27-kube-and-rootful
-`.trim().split(/\s+/);
-const markdownPaths = [
-  'README.md', 'drills/README.md', 'drills/mock2/README.md', commandIndexPath,
-  'exercises/09-openshift-on-aws/09.01-s3-workload-identity/problem/readme.md',
-  ...lessons.map(name => `docs/${name}.md`),
-  ...drills.map(name => `drills/${name}.md`),
-];
-const listingPaths = [
-  'app/Containerfile', 'app/server.js',
-  'containerfiles/Containerfile.custom-runtime', 'containerfiles/Containerfile.multistage',
-  'drills/mock2/solution.sh', 'drills/modules.tsv',
-  ...drills.map(name => `drills/solutions/${name.slice(0, 2)}.sh`),
-  'k8s/hpa.yaml', 'k8s/loadgen.yaml', 'k8s/base/deployment.yaml', 'k8s/base/service.yaml',
-  'k8s/minikube/namespace.yaml', 'openshift/route.yaml', 'rosa/s3-probe.yaml',
-  'stack/compose.yaml', 'stack/hello-kube.yaml', 'stack/run.sh',
-  'stack/quadlet/hello-app.container', 'stack/quadlet/hello-db.container',
-  'stack/quadlet/hello-db.volume', 'stack/quadlet/hello.network',
-];
-// Rendered from docs/diagrams/*.mmd by ci/render-diagrams.sh. Shown as pictures, never as pages.
-const diagramPaths = [
-  'docs/diagrams/backup-choices.svg', 'docs/diagrams/container-lifecycle.svg', 'docs/diagrams/entrypoint-cmd.svg',
-  'docs/diagrams/firewalld-runtime-permanent.svg', 'docs/diagrams/lab-nesting.svg', 'docs/diagrams/network-dns.svg',
-  'docs/diagrams/packet-path.svg', 'docs/diagrams/permission-denied-checks.svg', 'docs/diagrams/pod-composition.svg',
-  'docs/diagrams/quadlet-boot.svg', 'docs/diagrams/quadlet-flow.svg', 'docs/diagrams/registry-login.svg',
-  'docs/diagrams/registry-resolution.svg', 'docs/diagrams/troubleshoot-loop.svg', 'docs/diagrams/volume-sharing.svg',
-];
-const manifest = new Map([
-  ...markdownPaths.map(path => [path, 'markdown']),
-  ...listingPaths.map(path => [path, 'code']),
-  ...diagramPaths.map(path => [path, 'image']),
-]);
+// A content manifest, not a filesystem browser: a file enters the reader only when it is tracked
+// in Git AND matches one of these patterns (plus the course's reader.include and reader.listings).
+const markdownPatterns = ['README.md', 'docs/*.md', 'drills/*.md', 'mocks/*.md', 'questions/scenarios/*.md'];
+const listingPatterns = ['drills/solutions/**', 'drills/fixtures/*/start/**'];
+const diagramPatterns = ['docs/diagrams/*.svg'];
+
+/** A glob as a whole-path RegExp: ** spans directories, * and ? stay within one. */
+export function globRegex(glob) {
+  let re = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*' && glob[i + 1] === '*') {
+      i++;
+      if (glob[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*';
+    } else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`, 'u');
+}
+
+function manifestFor(course) {
+  const rules = [
+    ...[...markdownPatterns, ...(course?.reader?.include ?? [])].map(g => [globRegex(g), 'markdown']),
+    ...diagramPatterns.map(g => [globRegex(g), 'image']),
+    ...[...listingPatterns, ...(course?.reader?.listings ?? [])].map(g => [globRegex(g), 'code']),
+  ];
+  return path => {
+    if (path === commandIndexPath) return 'markdown';
+    for (const [re, kind] of rules) if (re.test(path)) {
+      // Markdown under a listing pattern is still a page; SVGs only count as diagrams.
+      if (kind === 'code' && path.endsWith('.md')) return 'markdown';
+      if (kind === 'code' && /\.(?:png|jpe?g|gif|svg|ico|woff2?|zip|gz|tar)$/i.test(path)) return null;
+      return kind;
+    }
+    return null;
+  };
+}
 
 function git(root, args, stdin = '') {
   return new Promise((resolve, reject) => {
@@ -84,27 +77,27 @@ function git(root, args, stdin = '') {
   });
 }
 
-async function courseSources(root) {
+async function courseSources(root, kindOf) {
   // Read regular stage-zero *blobs*, never files reached by working-tree
   // paths. Local edits, symlinks, Git filters and untracked notes stay private.
-  const index = await git(root, ['ls-files', '--stage', '-z', '--', ...manifest.keys()]);
+  const index = await git(root, ['ls-files', '--stage', '-z']);
   const entries = [];
   for (const record of index.toString().split('\0')) {
     const match = /^100(?:644|755) ([0-9a-f]+) 0\t(.+)$/u.exec(record);
-    if (match && manifest.has(match[2])) entries.push({ oid: match[1], path: match[2] });
+    if (match && kindOf(match[2])) entries.push({ oid: match[1], path: match[2], kind: kindOf(match[2]) });
   }
   if (!entries.length) return new Map();
   const batch = await git(root, ['cat-file', '--batch'], entries.map(e => e.oid + '\n').join(''));
   const sources = new Map();
   let offset = 0;
-  for (const { oid, path } of entries) {
+  for (const { oid, path, kind } of entries) {
     const newline = batch.indexOf(10, offset);
     const header = /^([0-9a-f]+) blob (\d+)$/.exec(batch.toString('ascii', offset, newline));
     if (header?.[1] !== oid) throw new Error('Invalid Git blob in course index');
     const start = newline + 1;
     const end = start + Number(header[2]);
     if (batch[end] !== 10) throw new Error('Incomplete course source');
-    sources.set(path, batch.toString('utf8', start, end));
+    sources.set(path, { kind, source: batch.toString('utf8', start, end) });
     offset = end + 1;
   }
   return sources;
@@ -115,19 +108,28 @@ hljs.registerLanguage('dockerfile', dockerfile);
 hljs.registerLanguage('ini', ini); // Quadlet units and registries.conf
 hljs.registerLanguage('javascript', javascript);
 hljs.registerLanguage('json', json);
+hljs.registerLanguage('markdown', markdown);
+hljs.registerLanguage('python', python);
+hljs.registerLanguage('typescript', typescript);
 hljs.registerLanguage('yaml', yaml);
 // Only fences labelled with one of these names, and listings with a known name, get color:
 // an unlabelled block stays plain rather than guessed at.
 const fenceLanguages = new Map([
   ['dockerfile', 'dockerfile'], ['containerfile', 'dockerfile'],
   ['bash', 'bash'], ['sh', 'bash'], ['shell', 'bash'], ['console', 'bash'],
-  ['ini', 'ini'], ['toml', 'ini'], ['json', 'json'], ['yaml', 'yaml'], ['yml', 'yaml'],
+  ['ini', 'ini'], ['toml', 'ini'], ['json', 'json'], ['jsonc', 'json'], ['yaml', 'yaml'], ['yml', 'yaml'],
+  ['javascript', 'javascript'], ['js', 'javascript'], ['mjs', 'javascript'],
+  ['typescript', 'typescript'], ['ts', 'typescript'], ['python', 'python'], ['py', 'python'],
+  ['markdown', 'markdown'], ['md', 'markdown'],
 ]);
 function listingLanguage(name) {
   if (/^(?:Containerfile|Dockerfile)(?:\.|$)/i.test(name)) return 'dockerfile';
   if (/\.sh$/.test(name)) return 'bash';
   if (/\.ya?ml$/.test(name)) return 'yaml';
-  if (/\.js$/.test(name)) return 'javascript';
+  if (/\.[cm]?js$/.test(name)) return 'javascript';
+  if (/\.[cm]?ts$/.test(name)) return 'typescript';
+  if (/\.py$/.test(name)) return 'python';
+  if (/\.json$/.test(name)) return 'json';
   if (/\.(?:container|volume|network|pod|kube|image|build)$/.test(name)) return 'ini';
   return null;
 }
@@ -345,24 +347,34 @@ function renderDocument(path, doc, pages, documents, images) {
   return dom.getInnerHTML(doc.tree, { encodeEntities: 'utf8' });
 }
 
-/** Snapshot an explicit Git checkout. render() takes an exact pages key, not a URL. */
-export async function createCatalog(root) {
+/**
+ * Snapshot an explicit Git checkout. render() takes an exact pages key, not a URL.
+ * `course` (from course.yaml) adds its reader.include and reader.listings patterns.
+ */
+export async function createCatalog(root, course = null) {
   if (typeof root !== 'string' || !isAbsolute(root)) throw new TypeError('Expected an absolute repository root');
   const pages = new Map();
   const documents = new Map();
   const rendered = new Map();
   const images = new Map();
   let commandSource = null;
-  for (const [path, source] of await courseSources(root)) {
-    const kind = manifest.get(path);
+  for (const [path, { kind, source: raw }] of await courseSources(root, manifestFor(course))) {
     if (kind === 'image') {
-      images.set(path, source);
+      images.set(path, raw);
     } else if (kind === 'markdown') {
+      // Task sheets and lessons may carry YAML frontmatter (kind, minutes, tasks): data, not prose.
+      let meta = {}, source = raw;
+      try {
+        ({ meta, body: source } = splitFrontmatter(raw));
+      } catch (e) {
+        throw new Error(`${path}: ${e.message}`);
+      }
       if (path === commandIndexPath) commandSource = source;
       const doc = parsePage(path, source);
       documents.set(path, doc);
-      pages.set(path, { path, kind, title: doc.title });
+      pages.set(path, { path, kind, title: doc.title, meta });
     } else {
+      const source = raw;
       pages.set(path, { path, kind, title: path });
       const language = listingLanguage(posix.basename(path));
       const code = language ? highlight(source, language) : escape(source);

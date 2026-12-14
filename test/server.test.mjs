@@ -1,0 +1,264 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { cp, readFile, writeFile } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
+import { join } from 'node:path';
+import test from 'node:test';
+import { DomUtils as dom, parseDocument } from 'htmlparser2';
+import { detectEnvironment, startStudy } from '../study/server.mjs';
+import { demoCourse } from './helpers.mjs';
+
+const WELCOME = 'demo_welcome=1';
+
+test('detects the server environment, including WSL and unknown platforms', () => {
+  assert.equal(detectEnvironment('darwin', '', {}), 'mac');
+  assert.equal(detectEnvironment('win32', '', {}), 'windows');
+  assert.equal(detectEnvironment('linux', '6.6.87-microsoft-standard-WSL2', {}), 'windows');
+  assert.equal(detectEnvironment('linux', '6.6', { WSL_DISTRO_NAME: 'RHEL10' }), 'windows');
+  assert.equal(detectEnvironment('linux', '6.6', {}), 'linux');
+  assert.equal(detectEnvironment('freebsd', '', {}), 'all');
+});
+
+// A study server on the demo course: helpers for pages, and for runs with the session's token.
+async function open(t, { progress = '', ...options } = {}) {
+  const root = await demoCourse(t);
+  const file = options.file ?? join(root, 'progress.tsv');
+  if (!options.file) await writeFile(file, progress);
+  const app = await startStudy({ root, port: 0, file, ...options });
+  t.after(() => app.close());
+  const req = (path, init) => fetch(app.origin + path, init);
+  const get = (path, more = '') => req(path, { headers: { cookie: [WELCOME, more].filter(Boolean).join('; ') } });
+  const html = await (await get('/')).text();
+  const csrf = /name="study-csrf" content="([^"]+)"/.exec(html)?.[1];
+  const post = (path, override = {}) => req(path, { method: 'POST', headers: { origin: app.origin, 'x-study-csrf': csrf, ...override } });
+  return { app, root, file, req, get, post, html };
+}
+
+// The status plate under a drill's title: its state classes and its text.
+function plate(html) {
+  const node = dom.findOne(n => n.attribs?.class?.split(' ').includes('plate'), parseDocument(html).children);
+  assert.ok(node, 'drill page has a status plate');
+  return { state: node.attribs.class, text: dom.textContent(node).replace(/\s+/g, ' ') };
+}
+
+// Reads a run's newline-delimited JSON: the output lines, then the final event.
+async function events(response) {
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /application\/x-ndjson/);
+  const all = (await response.text()).trim().split('\n').map(l => JSON.parse(l));
+  return { lines: all.filter(e => 'line' in e).map(e => e.line), final: all.at(-1) };
+}
+
+test('first home visit introduces the guide, then the dashboard and welcome page remain available', async t => {
+  const { req, get } = await open(t);
+  const first = await req('/');
+  const welcome = await first.text();
+  assert.match(first.headers.get('set-cookie'), /demo_welcome=1;.*HttpOnly/);
+  assert.match(welcome, /Welcome to your study guide/);
+  assert.match(welcome, /Independent practice · DEMO-01/);
+  assert.match(welcome, /Prepare for Demo Certified Tool Builder/);
+  assert.match(welcome, /href="\/read\/docs\/01-setup\.md"/);
+  assert.match(welcome, /href="\/dashboard" data-welcome-continue>Open the study guide/);
+  const dashboard = await (await get('/')).text();
+  assert.match(dashboard, /id="progress"/);
+  assert.match(dashboard, /<a href="\/start">Start here<\/a>/);
+  assert.match(await (await get('/start')).text(), /Welcome to your study guide/);
+  // A first deep link keeps a route to the requested lesson, even without cookies.
+  const direct = await (await req('/read/docs/10-tool-design.md')).text();
+  assert.match(direct, /href="\/read\/docs\/10-tool-design\.md\?from-start=1" data-welcome-continue>Continue to the requested page/);
+  assert.match(await (await req('/read/docs/10-tool-design.md?from-start=1')).text(), /10: Tool definitions/);
+  assert.equal((await req('/read/docs/not-a-page.md')).status, 404);
+  assert.match(await (await req('/dashboard')).text(), /id="progress"/);
+});
+
+test('the dashboard shows the course map, the ring, the exam date and the next step from the record', async t => {
+  const { html } = await open(t, { progress: '01\tpass\t2026-12-01\n03\tpass\t2026-12-02\n' });
+  assert.match(html, /1 of 3 core drills and mock exams passed/);
+  // The ring counts core tasks only: the passed twin 03 isn't in it.
+  assert.match(html, /class="ring" role="img" aria-label="33% of the core course passed"/);
+  assert.match(html, /<div class="exam-day" data-exam data-left="2">/);
+  const next = dom.findOne(n => n.attribs?.class?.split(' ').includes('next-up'), parseDocument(html).children);
+  assert.match(dom.textContent(next), /Up next.*Write a script that checks its arguments/s);
+  assert.ok(dom.getElementsByTagName('a', next.children).some(a => a.attribs.href === '/read/drills/02-greet-script.md'));
+  assert.match(html, /<li class="extra mod-extra" id="module-9">/);
+  assert.match(html, /brand-code">DEMO-01/);
+  assert.doesNotMatch(html, /EX188|ex188|podman/i);
+});
+
+test('every drill page says whether it is passed, partial, up next or not yet, from the record', async t => {
+  const { get } = await open(t, { progress: '01\tpass\t2026-11-28\n02\tpartial\t2026-11-30\n03\tpass\t2026-12-01\n' });
+  const page = async path => (await get(`/read/${path}`)).text();
+
+  const passed = await page('drills/01-tool-schema.md');
+  assert.match(plate(passed).state, /\bpass\b/);
+  assert.match(plate(passed).text, /Passed.*28 Nov 2026/);
+  // Onward to the next core task without a record: 02 is partial, so the mock.
+  assert.match(plate(passed).text, /Continue with mock exam A/);
+  assert.match(passed, /<span class="mcell pass here" data-task="01">/);
+  assert.match(passed, /Course progress: 1 of 3 core drills and mock exams passed/);
+  // Facts from the sheet's frontmatter: kind, time and exam tasks, never the raw YAML.
+  assert.match(passed, /<span class="fact fact-artifact">[^<]+<\/span><span class="fact">Target time 15 min<\/span><span class="fact">Exam tasks 1\.1, 1\.2<\/span>/);
+  assert.doesNotMatch(passed, /kind: artifact/);
+
+  const partial = await page('drills/02-greet-script.md');
+  assert.match(plate(partial).state, /\bpartial\b/);
+  assert.match(plate(partial).text, /Partial pass.*30 Nov 2026.*skipped on that machine/);
+  assert.match(plate(partial).text, /Ran the skipped checks somewhere else\?.*Mark it as passed/);
+
+  const twin = await page('drills/03-twin-schema.md');
+  assert.match(plate(twin).text, /Passed.*Optional twin: it doesn't count toward the 3 core tasks/);
+
+  const mock = await page('mocks/mock-a.md');
+  assert.match(plate(mock).state, /\bnext\b/);
+  assert.match(plate(mock).text, /Up next/);
+  assert.match(mock, /data-timer="mock-a" data-minutes="20"/);
+
+  // Lessons have no checker: a browser-only read mark, and no status plate.
+  const lesson = await page('docs/10-tool-design.md');
+  assert.match(lesson, /data-read-toggle="docs\/10-tool-design\.md"/);
+  assert.doesNotMatch(lesson, /class="plate /);
+  assert.doesNotMatch(lesson, /data-timer/);
+});
+
+test('a drill page offers its checks, setup and timer, and the run route takes known pairs only', async t => {
+  const { get, post } = await open(t);
+  const drill = await (await get('/read/drills/01-tool-schema.md')).text();
+  assert.match(drill, /data-run="check" data-id="01"/);
+  assert.match(drill, /data-run="setup" data-id="01"/);
+  assert.match(drill, /data-timer="01" data-minutes="15"/);
+  // Drill 02 has no starting files, so no setup button.
+  assert.doesNotMatch(await (await get('/read/drills/02-greet-script.md')).text(), /data-run="setup"/);
+  for (const path of ['/run/check/99', '/run/rm/01', '/run/setup/02', '/run/check/01;ls', '/run/check/mock-z', '/run/check/../01'])
+    assert.equal((await post(path)).status, 400, path);
+  assert.equal((await post('/run/check/01', { 'x-study-csrf': '' })).status, 403);
+  assert.equal((await post('/run/check/01', { origin: 'http://example.invalid' })).status, 403);
+  assert.equal((await get('/read/course.yaml')).status, 404);
+  assert.equal((await get('/read/drills/checks/01.mjs')).status, 404);
+  assert.equal((await get('/assets/server.mjs')).status, 404);
+});
+
+test('the reference answer is listed file by file inside the closed spoiler', async t => {
+  const { get } = await open(t);
+  const drill = await (await get('/read/drills/02-greet-script.md')).text();
+  assert.match(drill, /<details class="spoiler"><summary>Reference solution \(spoilers\)<\/summary>/);
+  assert.match(drill, /<p class="solution-file"><code>greet\.sh<\/code><\/p><pre><code[^>]*>[\s\S]*hljs-comment[\s\S]*<\/details>/);
+  assert.doesNotMatch(drill, /<code>files\/greet\.sh<\/code>/);
+});
+
+test('fonts are served from the allowlist and permitted by the content policy', async t => {
+  const { req } = await open(t);
+  const font = await req('/assets/fonts/next.woff2');
+  assert.equal(font.status, 200);
+  assert.equal(font.headers.get('content-type'), 'font/woff2');
+  assert.match(font.headers.get('content-security-policy'), /font-src 'self'/);
+  assert.equal((await req('/assets/fonts/other.woff2')).status, 404);
+});
+
+test('a check runs the course CLI with the reader\'s record and returns the updated plate', async t => {
+  const calls = [];
+  // Stands in for the CLI: what a passing check prints and records.
+  const spawnCli = (args, options) => {
+    calls.push({ args, progress: options.env.COURSE_PROGRESS, cwd: options.cwd });
+    return spawn('bash', ['-c', 'printf "  \\033[32mPASS\\033[0m accepts a city\\nResult: 1 passed, 0 failed, 0 skipped\\n"; printf "02\\tpass\\t2026-12-08\\thost\\n" >> "$COURSE_PROGRESS"'], {
+      ...options, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  };
+  const { post, file, root } = await open(t, { spawnCli });
+  const { lines, final } = await events(await post('/run/check/02'));
+  assert.deepEqual(calls, [{ args: ['check', '02'], progress: file, cwd: root }]);
+  assert.deepEqual(lines, ['  PASS accepts a city', 'Result: 1 passed, 0 failed, 0 skipped']);
+  assert.equal(final.status, 'pass');
+  assert.deepEqual(final.record, { status: 'pass', date: '2026-12-08', env: 'host' });
+  assert.match(plate(final.plate).text, /Passed.*8 Dec 2026/);
+  assert.equal(final.states['02'], 'pass');
+  assert.equal(final.states['01'], 'none next');
+  assert.match(final.ministrip, /1 of 3 core drills/);
+});
+
+test('setup, a real check, mark and unmark run through the course CLI', async t => {
+  const { post, file, root } = await open(t);
+  let { lines, final } = await events(await post('/run/setup/01'));
+  assert.equal(final.status, 'done');
+  assert.match(lines.join('\n'), /Copied 1 starting file into work\/01\//);
+  ({ lines, final } = await events(await post('/run/check/01')));
+  assert.equal(final.status, 'fail');
+  assert.match(lines.at(-1), /Result: 5 passed, 9 failed, 0 skipped|Recorded|progress/);
+  assert.equal(await readFile(file, 'utf8'), '');
+  await cp(join(root, 'drills/solutions/01/files/tools.json'), join(root, 'work/01/tools.json'));
+  ({ final } = await events(await post('/run/check/01')));
+  assert.equal(final.status, 'pass');
+  assert.match(await readFile(file, 'utf8'), /^01\tpass\t\d{4}-\d\d-\d\d\thost\n$/);
+  ({ final } = await events(await post('/run/mark/02')));
+  assert.equal(final.status, 'done');
+  assert.match(final.recordLine, /Recorded as passed/);
+  ({ final } = await events(await post('/run/unmark/02')));
+  assert.equal(final.record, null);
+  assert.doesNotMatch(await readFile(file, 'utf8'), /^02\t/m);
+});
+
+test('a broken record shows as unknown, never as an empty course', async t => {
+  const { html, get } = await open(t, { progress: '01\tpass\tyesterday\n' });
+  assert.match(html, /Cannot read progress from bin\/course progress on this machine: progress TSV line 1/);
+  assert.doesNotMatch(html, /of 3 core/);
+  assert.match(plate(await (await get('/read/drills/01-tool-schema.md')).text()).text, /Status unknown/);
+});
+
+test('material beyond the exam is hidden by default and shown with the Extras switch', async t => {
+  const { get, html } = await open(t);
+  assert.match(html, new RegExp(`data-env-default="${detectEnvironment()}"`));
+  // The demo has no per-OS instructions, so no environment selector.
+  assert.doesNotMatch(html, /data-env-control/);
+  assert.match(html, /<html lang="en"><head>/);
+  assert.match(html, /role="switch" aria-checked="false" data-extras/);
+  const on = await (await get('/', 'demo_extras=1')).text();
+  assert.match(on, /<html lang="en" class="extras"><head>/);
+  const lesson = await (await get('/read/docs/10-tool-design.md')).text();
+  assert.equal(lesson.match(/<section class="extra"><div class="extra-in">/g).length, 1);
+  assert.match(lesson, /<p class="extras-note">One section beyond the exam is hidden\./);
+  const extra = await (await get('/read/docs/90-beyond.md')).text();
+  assert.match(extra, /<p class="extra-page">Optional extra:/);
+});
+
+test('the Find index carries the course commands and a course with none still serves', async t => {
+  const { html } = await open(t);
+  assert.match(html, /Send a usage message to stderr/);
+});
+
+// fetch cannot send a Host header of our choosing, so the read-only tests use http directly.
+function withHost(origin, { method = 'GET', path = '/', host, headers = {} }) {
+  return new Promise((ok, fail) => {
+    const req = httpRequest({ host: '127.0.0.1', port: new URL(origin).port, method, path, headers: { host, ...headers } }, res => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', c => (body += c));
+      res.on('end', () => ok({ status: res.statusCode, body }));
+    });
+    req.on('error', fail);
+    req.end();
+  });
+}
+
+test('the public copy serves lessons on its public host only, and runs nothing', async t => {
+  const publicHost = 'demo.example.test';
+  const root = await demoCourse(t);
+  const app = await startStudy({ root, port: 0, file: '/dev/null', readOnly: true, publicHost });
+  t.after(() => app.close());
+  const cookie = WELCOME;
+  const lesson = await withHost(app.origin, { host: publicHost, path: '/read/docs/10-tool-design.md', headers: { cookie } });
+  assert.equal(lesson.status, 200);
+  assert.match(lesson.body, /10: Tool definitions/);
+  assert.doesNotMatch(lesson.body, /data-run=/);
+  const dashboard = await withHost(app.origin, { host: publicHost, path: '/dashboard', headers: { cookie } });
+  assert.match(dashboard.body, /This copy only shows the lessons/);
+  assert.doesNotMatch(dashboard.body, /data-run=/);
+  for (const host of ['evil.example.test', `127.0.0.1:${new URL(app.origin).port}`])
+    assert.equal((await withHost(app.origin, { host, path: '/', headers: { cookie } })).status, 403, host);
+  const run = { host: publicHost, headers: { origin: `https://${publicHost}`, 'x-study-csrf': 'anything' } };
+  for (const path of ['/run/check/01', '/run/setup/01', '/run/mark/01'])
+    assert.equal((await withHost(app.origin, { ...run, method: 'POST', path })).status, 403, path);
+});
+
+test('the server needs an absolute root, and the public copy needs a public host', async t => {
+  await assert.rejects(startStudy({ root: '.', port: 0 }), /absolute path/);
+  await assert.rejects(startStudy({ root: await demoCourse(t), port: 0, file: '/dev/null', readOnly: true }), /publicHost/);
+});

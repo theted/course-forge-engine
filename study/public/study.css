@@ -1,4 +1,4 @@
-/* EX188 study guide. One motif: the course as a row of slots (the strip), filled as drills pass.
+/* Course study guide (course-forge engine). One motif: the course as a row of slots (the strip), filled as drills pass.
    Status is never colour alone: passed = solid with a check, partial = half / hatched,
    not yet = outline, up next = thick accent outline, optional twin = dashed and shorter. */
 
@@ -447,13 +447,11 @@ kbd {
 .hatch-fg {
   fill: var(--partial);
 }
-/* Each arc draws from empty to its share (--len is set on the arc), then the count fades in. */
+/* Each arc draws from empty to its share, then the count fades in. The keyframes have no end:
+   the arc ends on its own stroke-dasharray attribute (no inline style, which the CSP blocks). */
 @keyframes ring-draw {
   from {
     stroke-dasharray: 0 100;
-  }
-  to {
-    stroke-dasharray: var(--len) 100;
   }
 }
 @keyframes ring-in {
@@ -2725,4 +2723,38 @@ a {
   .code-tools {
     display: none !important;
   }
+}
+
+/* Course-forge additions. Drill facts: what kind of work, how long, which exam tasks, what it costs. */
+.drill-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.fact {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+/* Live kinds spend money or touch real accounts: they say so in the accent colour. */
+.fact-aws-live,
+.fact-claude-api,
+.fact-cost {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+/* A reference answer with several files: each listing under its file name. */
+.solution-file {
+  margin: 1rem 0 0.3rem;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+.solution-file:first-child {
+  margin-top: 0;
 }

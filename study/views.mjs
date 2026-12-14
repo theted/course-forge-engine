@@ -1,4 +1,4 @@
-import { commandIndexPath } from "./commands.mjs";
+import { commandIndexPath, headingId } from "./commands.mjs";
 
 export function escape(text) {
   return String(text).replace(
@@ -15,6 +15,8 @@ const read = (path) =>
 const anchor = (path, title, section = "") =>
   `<a href="${escape(read(path) + (section ? "#" + encodeURIComponent(section) : ""))}">${escape(title)}</a>`;
 const shortTitle = (title) => title.replace(/^(?:Drill )?\d\d:\s*/i, "");
+const isMock = (id) => id.startsWith("mock-");
+const cli = (args) => `bin/course ${args}`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // Status vocabulary shared with drills/progress.sh: pass [x], partial [~], nothing recorded [ ].
@@ -43,54 +45,66 @@ function state(view, id) {
 }
 // The next core task is always one with no record at all (see progressSnapshot).
 const upNext = (view, id) => view?.snap?.next === id;
-const shortId = (id) => (id.startsWith("mock") ? "M" + id.slice(4) : id);
+const shortId = (id) => (isMock(id) ? "M" + id.slice(5, 7).toUpperCase() : id);
 const taskName = (course, id) =>
-  id.startsWith("mock") ? course.drill(id).title : shortTitle(course.drill(id).title);
+  isMock(id) ? course.drill(id).title : shortTitle(course.drill(id).title);
 const taskLabel = (course, id) =>
-  id.startsWith("mock") ? taskName(course, id) : `Drill ${id}: ${taskName(course, id)}`;
+  isMock(id) ? taskName(course, id) : `Drill ${id}: ${taskName(course, id)}`;
 const taskHref = (course, id) => {
   const p = course.drill(id);
   return read(p.path) + (p.fragment || "");
 };
-// Kubernetes, OpenShift and ROSA: beyond the EX188 objectives, shown only with extras on.
-const EXTRA_MODULE = "9";
-const isExtraModule = (m) => m?.id === EXTRA_MODULE;
+// A module marked `extra: true` in course.yaml goes beyond the exam: shown only with extras on.
+const isExtraModule = (m) => m?.extra === true;
 const moduleTasks = (m) => [
   ...m.core.map((id) => ({ id, twin: false })),
   ...m.twins.map((id) => ({ id, twin: true })),
 ];
 
 // What the learner types to grade a task, as a phrase that completes "When you're done, …".
-function checkPhrase(id) {
-  if (id === "mock1")
-    return "record it with <code>./drills/progress.sh mark mock1</code>";
-  if (id === "mock2") return "reboot, then run <code>./drills/mock2/check.sh</code>";
-  return `run <code>./drills/check.sh ${escape(id)}</code>`;
+function checkPhrase(course, id) {
+  if (isMock(id) && course.mock(id)?.kind === "questions")
+    return `take it in the study app, or with <code>${escape(cli(`mock ${id}`))}</code>`;
+  return `run <code>${escape(cli(`check ${id}`))}</code>`;
 }
 
-// One small line drawing per module, drawn on a 32-unit grid with the same stroke as the marks.
+// One small line drawing per module (course.yaml: icon), on a 32-unit grid with the marks' stroke.
 const ART = {
-  // Build images: layers stacking into an image.
-  1: '<path d="M16 5 28 11 16 17 4 11Z"/><path d="M4 16l12 6 12-6"/><path d="M4 21l12 6 12-6"/>',
-  // Run containers: a container with a running process.
-  2: '<rect x="4" y="8" width="24" height="17" rx="2"/><path d="M9 8v17M23 8v17"/><path d="m14 13 5 3.5-5 3.5Z"/>',
-  // Data and security: a volume behind a shield.
-  3: '<ellipse cx="12" cy="8" rx="7" ry="3"/><path d="M5 8v13c0 1.7 3.1 3 7 3"/><path d="M5 14.5c0 1.7 3.1 3 7 3"/><path d="M22 13l6 2.2v4.6c0 3.6-2.6 6-6 7.2-3.4-1.2-6-3.6-6-7.2v-4.6Z"/>',
-  // Manage images: a tag.
-  4: '<path d="M4 6v9l13 13 11-11L15 4H6a2 2 0 0 0-2 2Z"/><circle cx="10" cy="10" r="2"/>',
-  // Multi-container apps: three containers on one network.
-  5: '<rect x="3" y="4" width="10" height="8" rx="1.5"/><rect x="19" y="4" width="10" height="8" rx="1.5"/><rect x="11" y="20" width="10" height="8" rx="1.5"/><path d="M8 12v4h16v-4M16 16v4"/>',
-  // Services that survive a reboot: power and restart.
-  6: '<path d="M16 4v10"/><path d="M9.5 8.5a10 10 0 1 0 13 0"/>',
-  // Troubleshoot: a magnifier on a log line.
-  7: '<path d="M4 7h12M4 12h8M4 17h6"/><circle cx="20" cy="18" r="6"/><path d="m24.5 22.5 4 4"/>',
-  // Exam prep: a stopwatch.
-  8: '<circle cx="16" cy="18" r="10"/><path d="M16 18v-5M13 4h6M16 4v4M25 9l2-2"/>',
-  // Kubernetes and OpenShift: workloads in the cloud.
-  9: '<path d="M9 24a6 6 0 0 1-.6-12A8 8 0 0 1 24 10.5 6.8 6.8 0 0 1 23 24Z"/><path d="M12 24v4M16 24v4M20 24v4"/>',
+  // Layers stacking into an image.
+  layers: '<path d="M16 5 28 11 16 17 4 11Z"/><path d="M4 16l12 6 12-6"/><path d="M4 21l12 6 12-6"/>',
+  // A container with a running process.
+  container: '<rect x="4" y="8" width="24" height="17" rx="2"/><path d="M9 8v17M23 8v17"/><path d="m14 13 5 3.5-5 3.5Z"/>',
+  // A volume behind a shield.
+  shield: '<ellipse cx="12" cy="8" rx="7" ry="3"/><path d="M5 8v13c0 1.7 3.1 3 7 3"/><path d="M5 14.5c0 1.7 3.1 3 7 3"/><path d="M22 13l6 2.2v4.6c0 3.6-2.6 6-6 7.2-3.4-1.2-6-3.6-6-7.2v-4.6Z"/>',
+  // A tag.
+  tag: '<path d="M4 6v9l13 13 11-11L15 4H6a2 2 0 0 0-2 2Z"/><circle cx="10" cy="10" r="2"/>',
+  // Three boxes on one network.
+  network: '<rect x="3" y="4" width="10" height="8" rx="1.5"/><rect x="19" y="4" width="10" height="8" rx="1.5"/><rect x="11" y="20" width="10" height="8" rx="1.5"/><path d="M8 12v4h16v-4M16 16v4"/>',
+  // Power and restart.
+  power: '<path d="M16 4v10"/><path d="M9.5 8.5a10 10 0 1 0 13 0"/>',
+  // A magnifier on a log line.
+  magnifier: '<path d="M4 7h12M4 12h8M4 17h6"/><circle cx="20" cy="18" r="6"/><path d="m24.5 22.5 4 4"/>',
+  // A stopwatch.
+  stopwatch: '<circle cx="16" cy="18" r="10"/><path d="M16 18v-5M13 4h6M16 4v4M25 9l2-2"/>',
+  // Workloads in the cloud.
+  cloud: '<path d="M9 24a6 6 0 0 1-.6-12A8 8 0 0 1 24 10.5 6.8 6.8 0 0 1 23 24Z"/><path d="M12 24v4M16 24v4M20 24v4"/>',
 };
-const art = (id) =>
-  ART[id] ? `<svg class="mod-art" viewBox="0 0 32 32" aria-hidden="true" focusable="false">${ART[id]}</svg>` : "";
+Object.assign(ART, {
+  // A plug: tools and integrations.
+  plug: '<path d="M11 4v7M21 4v7"/><path d="M7 11h18v5a9 9 0 0 1-18 0Z"/><path d="M16 25v4"/>',
+  // Two speech bubbles: prompts and conversations.
+  chat: '<path d="M4 6h16v11H10l-4 4v-4H4Z"/><path d="M24 11h4v11h-2v4l-4-4h-8v-2"/>',
+  // A branching flow: orchestration.
+  flow: '<rect x="12" y="3" width="8" height="6" rx="1.5"/><rect x="3" y="23" width="8" height="6" rx="1.5"/><rect x="21" y="23" width="8" height="6" rx="1.5"/><path d="M16 9v6M7 23v-4h18v4"/>',
+  // A gear: configuration.
+  gear: '<circle cx="16" cy="16" r="4.5"/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2.8M6.8 25.2l2.8-2.8M22.4 9.6l2.8-2.8"/>',
+  // A stack of pages: context and memory.
+  pages: '<rect x="9" y="4" width="16" height="20" rx="2"/><path d="M6 8v18a2 2 0 0 0 2 2h14"/><path d="M13 10h8M13 14h8M13 18h5"/>',
+  // An open book: reading and concepts.
+  book: '<path d="M16 8c-3-2.5-7-3-12-2v19c5-1 9-.5 12 2 3-2.5 7-3 12-2V6c-5-1-9-.5-12 2Z"/><path d="M16 8v19"/>',
+});
+const art = (m) =>
+  ART[m.icon] ? `<svg class="mod-art" viewBox="0 0 32 32" aria-hidden="true" focusable="false">${ART[m.icon]}</svg>` : "";
 
 // The share of core tasks passed, as a ring: solid for passes, hatched for partial passes.
 function ring(view) {
@@ -99,7 +113,7 @@ function ring(view) {
   const pct = (n) => Math.round((n / total) * 1000) / 10;
   const shown = Math.round((done / total) * 100);
   const arc = (cls, len, from) =>
-    len ? `<circle class="${cls}" style="--len: ${len}" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="${len} 100" stroke-dashoffset="${-from}" transform="rotate(-90 60 60)"/>` : "";
+    len ? `<circle class="${cls}" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="${len} 100" stroke-dashoffset="${-from}" transform="rotate(-90 60 60)"/>` : "";
   const label = `${shown}% of the core course passed${partial ? `, plus ${plural(partial, "partial pass")}` : ""}`;
   return `<figure class="ring" role="img" aria-label="${label}"><svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
     <defs><pattern id="ring-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hatch-bg" width="6" height="6"/><rect class="hatch-fg" width="3" height="6"/></pattern></defs>
@@ -178,9 +192,7 @@ function finder(course, view) {
   const items = course.pages
     .filter((p) => p.path.endsWith(".md") && p.path !== commandIndexPath)
     .map((p) => {
-      const drill =
-        /^drills\/(\d\d)-[^/]+\.md$/.exec(p.path)?.[1] ??
-        (p.path === "drills/mock2/README.md" ? "mock2" : null);
+      const drill = taskOf(course, p.path);
       const lesson = /^docs\/\d\d-[^/]+\.md$/.test(p.path);
       const glyph = drill
         ? mark(state(view, drill) + (upNext(view, drill) ? " next" : ""))
@@ -197,11 +209,11 @@ function finder(course, view) {
     : "";
   return `<dialog id="finder" class="finder" aria-labelledby="find-label">
   <div class="finder-bar"><label id="find-label" for="find">Find a command, lesson or drill</label>
-  <input id="find" type="search" placeholder="Try: restart, login, volume, 13" autocomplete="off" spellcheck="false" aria-describedby="find-help">
+  <input id="find" type="search" placeholder="${escape(course.app.findHint ?? "Try a word, or a drill number such as 03")}" autocomplete="off" spellcheck="false" aria-describedby="find-help">
   <button type="button" class="quiet" data-close>Close</button></div>
   <p id="find-help" class="finder-help">Words can be in any order, and a typo or two is fine. <kbd>Enter</kbd> opens the top match; arrow keys move through the list.</p>
   <div id="finder-results" class="finder-results">${commands}<section class="find-group" aria-labelledby="find-lessons"><h3 id="find-lessons">Lessons and drills</h3><ul id="results" class="results">${items}</ul></section></div>
-  <p id="empty" class="finder-empty" hidden>No match. Try a word such as restart, login or volume, or a drill number such as 13.</p>
+  <p id="empty" class="finder-empty" hidden>No match. Try another word, or a drill number such as 03.</p>
   <script type="application/json" id="command-data">${JSON.stringify(course.commandRecords ?? []).replace(/</g, "\\u003c")}</script>
 </dialog>`;
 }
@@ -212,25 +224,38 @@ export function layout(
   { csrf = "", source = "", page = "", course = null, view = null, here = null, home = false, extras = false, environment = "all" } = {},
 ) {
   const toggle = `<button type="button" class="extras-toggle" role="switch" aria-checked="${extras}" data-extras title="Show material beyond the exam objectives"><span class="switch" aria-hidden="true"></span>Extras</button>`;
-  const env = `<label class="env-control" data-env-control hidden>Environment <select data-env-choice aria-label="Instructions for environment"><option value="mac">Mac</option><option value="windows">Windows / WSL</option><option value="linux">Linux</option><option value="all">All</option></select><span data-env-status role="status"></span></label>`;
+  const env = course?.app.osSwitch
+    ? `<label class="env-control" data-env-control hidden>Environment <select data-env-choice aria-label="Instructions for environment"><option value="mac">Mac</option><option value="windows">Windows / WSL</option><option value="linux">Linux</option><option value="all">All</option></select><span data-env-status role="status"></span></label>`
+    : "";
+  const links = course ? course.navLinks.map(({ path, label, section }) => anchor(path, label, section)).join("") : "";
+  const code = course?.exam.code ?? "Course";
   const chrome = course
-    ? `${home ? "" : ministrip(course, view, here)}<nav class="tools" aria-label="Study tools">${env}${toggle}<button type="button" class="secondary rail-toggle" data-rail-toggle hidden aria-pressed="true" aria-controls="side-menu" aria-label="Side menu" title="Show or hide the side menu"><svg class="rail-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><rect class="rail-glyph-fill" x="3.75" y="4.75" width="4.5" height="14.5" rx="1.6"/></svg></button><button type="button" class="find-open" data-find hidden aria-haspopup="dialog" aria-controls="finder">Find <kbd>/</kbd></button><a href="/start">Start here</a>${anchor("docs/81-cheat-sheet.md", "Cheat sheet")}${anchor(commandIndexPath, "Command index")}${anchor("docs/references.md", "References")}</nav>`
+    ? `${home ? "" : ministrip(course, view, here)}<nav class="tools" aria-label="Study tools">${env}${toggle}<button type="button" class="secondary rail-toggle" data-rail-toggle hidden aria-pressed="true" aria-controls="side-menu" aria-label="Side menu" title="Show or hide the side menu"><svg class="rail-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><rect class="rail-glyph-fill" x="3.75" y="4.75" width="4.5" height="14.5" rx="1.6"/></svg></button><button type="button" class="find-open" data-find hidden aria-haspopup="dialog" aria-controls="finder">Find <kbd>/</kbd></button><a href="/start">Start here</a>${links}</nav>`
     : "";
   return `<!doctype html><html lang="en"${extras ? ' class="extras"' : ""}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="study-csrf" content="${escape(csrf)}">
 <meta name="color-scheme" content="light dark">
-<title>${escape(title)} · EX188 study guide</title>
+<title>${escape(title)} · ${escape(code)} study guide</title>
 <link rel="preload" href="/assets/fonts/next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/study.css">
-<script type="module" src="/assets/study.js"></script></head><body data-page="${escape(page)}" data-env-default="${escape(environment)}"${home ? ' class="home"' : ""}>
+<script type="module" src="/assets/study.js"></script></head><body data-page="${escape(page)}" data-ns="${escape(course?.slug ?? "course")}" data-env-default="${escape(environment)}"${home ? ' class="home"' : ""}>
 <a class="skip" href="#content">Skip to content</a>
-<header class="site"><div class="bar"><a class="brand" href="/"><span class="brand-code">EX188</span> <span class="brand-name">study guide</span></a>${chrome}</div></header>
+<header class="site"><div class="bar"><a class="brand" href="/"><span class="brand-code">${escape(code)}</span> <span class="brand-name">study guide</span></a>${chrome}</div></header>
 <main id="content">${body}</main>
-<footer class="site-foot"><p>Local study companion for independent EX188 practice.${source ? ` Drill progress from <strong>${escape(source)}</strong>; lesson read marks stay in this browser.` : ""}</p></footer>
+<footer class="site-foot"><p>Study companion for independent ${escape(course?.exam.name ?? code)} practice.${source ? ` Drill progress from <strong>${escape(source)}</strong>; lesson read marks stay in this browser.` : ""}</p></footer>
 ${course ? finder(course, view) : ""}</body></html>`;
 }
 
-export function indexCourse(catalog, modules) {
+/** The task a page grades: a drill sheet listed in a module, or a mock's page. */
+export function taskOf(course, path) {
+  const d = /^drills\/(\d\d)-[^/]+\.md$/.exec(path)?.[1];
+  if (d) return course.modules.some((m) => [...m.core, ...m.twins].includes(d)) ? d : null;
+  const mk = /^mocks\/(mock-[a-z0-9]+)\.md$/.exec(path)?.[1];
+  return mk && course.mock(mk) ? mk : null;
+}
+
+/** Joins the rendered catalog with course.yaml. Fails at startup rather than dropping a listed task. */
+export function indexCourse(catalog, config) {
   const pages = Array.from(catalog.pages.values());
   const drills = new Map(),
     lessons = new Map();
@@ -238,57 +263,67 @@ export function indexCourse(catalog, modules) {
     const match = /^(drills|docs)\/(\d\d)-[^/]+\.md$/.exec(p.path);
     if (match) (match[1] === "docs" ? lessons : drills).set(match[2], p);
   }
+  const mocks = new Map(config.mocks.map((m) => [m.id, m]));
   function drill(id) {
-    if (id === "mock1")
-      return {
-        path: "drills/README.md",
-        title: "Mock exam 1",
-        fragment: "#mock-exams",
-      };
-    if (id === "mock2")
-      return { path: "drills/mock2/README.md", title: "Mock exam 2" };
+    const mock = mocks.get(id);
+    if (mock) {
+      const page = catalog.pages.get(`mocks/${id}.md`);
+      return page && { path: page.path, title: mock.title, meta: page.meta ?? {} };
+    }
     return drills.get(id);
   }
-  // Fail at startup rather than dropping a listed task from the learner's syllabus.
-  for (const m of modules) {
+  for (const m of config.modules) {
     for (const id of [...m.core, ...m.twins])
-      if (!drill(id)) throw new Error(`Missing task sheet: ${id}`);
+      if (!drill(id)) throw new Error(`Missing task sheet: ${id}${mocks.has(id) ? ` (mocks/${id}.md)` : ""}`);
     for (const id of m.docs)
       if (!lessons.has(id)) throw new Error(`Missing lesson: ${id}`);
   }
+  const has = (path) => catalog.pages.has(path);
+  const links = (list, defaults) =>
+    (list.length ? list : defaults.map(([path, label]) => ({ path, label, section: "" }))).filter((l) => has(l.path));
   return {
     pages,
-    modules,
+    has,
+    modules: config.modules,
     drill,
+    mock: (id) => mocks.get(id),
     lessons,
+    slug: config.slug,
+    title: config.title,
+    exam: config.exam,
+    domains: config.domains,
+    app: config.app,
+    navLinks: links(config.app.links, [["docs/81-cheat-sheet.md", "Cheat sheet"], [commandIndexPath, "Command index"], ["docs/references.md", "References"]]),
+    tools: links(config.app.tools, [["docs/00-roadmap.md", "Syllabus"], ["docs/01-setup.md", "Set up your environment"], ["docs/self-check.md", "Recall questions"]]),
+    setup: links(config.app.setup, [["docs/01-setup.md", "Set up your machine"]]),
     images: catalog.images ?? new Map(),
     commands: catalog.commands ?? [],
     commandRecords: catalog.commandRecords ?? [],
   };
 }
 
-export function welcome(next = "/dashboard") {
-  const setup = "docs/01-environments.md";
+export function welcome(course, next = "/dashboard") {
   const label = next === "/dashboard" ? "Open the study guide" : "Continue to the requested page";
+  const { name, code } = course.exam;
+  const intro = course.app.welcome
+    ? course.app.welcome.split(/\n\s*\n/).map((p) => `<p>${escape(p.trim())}</p>`).join("")
+    : `<p>Prepare for ${escape(name)} with lessons, drills that grade what you build, recall questions and mock exams. Do the work in your own editor and terminal, then use the checkers to track your progress.</p>
+      <p>Set up your machine, then follow the course map at your own pace. The guide keeps optional material behind Extras.</p>`;
+  const more = [["docs/00-roadmap.md", "Read the syllabus"], ["docs/80-exam-strategy.md", "How the exam works"]]
+    .filter(([p]) => course.has(p))
+    .map(([p, t]) => anchor(p, t))
+    .join(" · ");
   return `<div class="welcome">
     <section class="hero welcome-hero">
-      <p class="welcome-kicker">Independent practice · EX188</p>
+      <p class="welcome-kicker">Independent practice · ${escape(code)}</p>
       <h1>Welcome to your study guide</h1>
-      <p>Prepare for the hands-on EX188 exam with lessons, Podman drills, self-check questions and mock exams. Practise in your terminal, then use the checkers to track your progress.</p>
-      <p>Start with your environment, run the sample app, and follow the course map at your own pace. The guide keeps optional material behind Extras.</p>
+      ${intro}
       <a class="button" href="${escape(next)}" data-welcome-continue>${label}</a>
     </section>
     <section class="welcome-setup" aria-labelledby="setup-title">
       <h2 id="setup-title">Set up your environment</h2>
-      <p>Choose your system. The Environment selector can show instructions for other systems too.</p>
-      <ul class="toolbox">
-        <li data-env="mac">${anchor(setup, "Mac: Podman and podman machine", "a-mac-podman--podman-machine")}</li>
-        <li data-env="windows">${anchor(setup, "Windows: RHEL on WSL", "b-windows-rhel-10-on-wsl2")}</li>
-        <li data-env="linux">${anchor(setup, "Linux: Podman on the host", "c-linux-podman-on-the-host")}</li>
-        <li>${anchor(setup, "RHEL VM: SELinux and real reboots", "d-rhel-10-vm-the-exam-twin")}</li>
-        <li>${anchor(setup, "Practice lab: Podman 5 and drill checks", "e-the-lab-any-os")}</li>
-      </ul>
-      <p>${anchor("docs/02-first-run.md", "Run the sample application")} · ${anchor("docs/00-roadmap.md", "Read the syllabus")}</p>
+      ${course.setup.length ? `<ul class="toolbox">${course.setup.map(({ path, label, section }) => `<li>${anchor(path, label, section)}</li>`).join("")}</ul>` : "<p>This course needs nothing beyond the study app to start reading.</p>"}
+      ${more ? `<p>${more}</p>` : ""}
     </section>
   </div>`;
 }
@@ -309,11 +344,11 @@ function sizeDiagrams(html, images) {
   });
 }
 
-function headline(view) {
+function headline(course, view) {
   if (!view.snap) return "Your study guide";
   const { done, total, next } = view.snap;
   if (done === total) return `All ${total} core drills and mock exams passed`;
-  if (done === 0 && next === view.firstCore) return "Your EX188 course starts here";
+  if (done === 0 && next === view.firstCore) return `Your ${course.exam.code} course starts here`;
   return `${done} of ${total} core drills and mock exams passed`;
 }
 
@@ -326,8 +361,8 @@ function nextUp(course, view, opts) {
     return `<section class="next-up done" aria-labelledby="next-title"><h2 id="next-title">${allPassed ? "Course complete" : "Every core task has a record"}</h2>
     <p>${
       allPassed
-        ? `Every core drill and mock exam is done. Book the exam, then continue with module 9: ${anchor(course.lessons.get("90").path, course.lessons.get("90").title)}.`
-        : "Finish the partial passes listed here, then sit both mock exams again before you book the exam."
+        ? `Every core drill and mock exam is done. Book the exam, keep your recall fresh with the self-check questions, and retake a mock a few days before it.`
+        : "Finish the partial passes listed here, then sit the mock exams again before you book the exam."
     }</p></section>`;
   }
   const mod = course.modules.find((m) => m.core.includes(id));
@@ -340,14 +375,14 @@ function nextUp(course, view, opts) {
       <li><span class="step-label">Do</span><p>Work through the task sheet without the hints first.</p></li>
       <li><span class="step-label">Check</span><p>When you're done, ${
         opts.check
-          ? `select <strong>${opts.inLab ? `Check ${escape(id)} in lab` : id === "mock2" ? "Check mock exam 2" : `Check drill ${escape(id)}`}</strong> on the task sheet${opts.inLab ? "" : `, or run <code>${escape(cliCheck(id))}</code>`}`
-          : checkPhrase(id)
+          ? `select <strong>Check ${escape(taskWord(course, id))}</strong> on the task sheet, or run <code>${escape(cliCheck(course, id))}</code>`
+          : checkPhrase(course, id)
       }.</p></li>
     </ol>
-    <a class="button" href="${escape(taskHref(course, id))}">Open ${id.startsWith("mock") ? escape(taskName(course, id).toLowerCase()) : `drill ${escape(id)}`}</a></section>`;
+    <a class="button" href="${escape(taskHref(course, id))}">Open ${isMock(id) ? escape(lowerFirst(taskName(course, id))) : `drill ${escape(id)}`}</a></section>`;
 }
 
-export function dashboard(course, view, { labMode = false, can = () => false } = {}) {
+export function dashboard(course, view, { can = () => false } = {}) {
   const { snap, issue, source } = view;
   const core = new Set(course.modules.flatMap((m) => m.core));
   const all = course.modules.flatMap(moduleTasks);
@@ -356,20 +391,14 @@ export function dashboard(course, view, { labMode = false, can = () => false } =
     <li>${mark("pass")}Passed</li><li>${mark("partial")}Partial pass</li><li>${mark("none")}Not passed yet</li>
     <li>${mark("none next")}Up next</li><li><span class="mark none twin" aria-hidden="true"></span>Optional twin</li></ul>`;
   const hero = `<section class="hero" id="progress" aria-labelledby="progress-title"><div class="hero-top"><div class="hero-text">
-    <h1 id="progress-title">${escape(headline({ ...view, firstCore: course.modules.flatMap((m) => m.core)[0] }))}</h1>
+    <h1 id="progress-title">${escape(headline(course, { ...view, firstCore: course.modules.flatMap((m) => m.core)[0] }))}</h1>
     ${
       issue
         ? `<p class="issue" role="status">${escape(issue)}</p>`
         : `<p class="source">Progress comes from ${escape(source)}. Optional twins don't count toward the ${snap.total}.</p>`
     }${snap ? `<div class="exam-day" data-exam data-left="${snap.total - snap.done}"><p class="exam-count" data-exam-count hidden></p><label class="exam-set"><span data-exam-label>When is your exam?</span><input type="date" data-exam-date></label></div>` : ""}</div>${snap ? ring({ ...view, core }) : ""}</div>
     ${snap ? strip(course, view) + legend : ""}</section>`;
-  const tools = [
-    ["docs/00-roadmap.md", "Syllabus"],
-    ["docs/01-environments.md", "Set up your environment"],
-    ["docs/02-first-run.md", "Run hello world"],
-    ["docs/self-check.md", "Recall questions"],
-    ["docs/82-command-cheat-sheets.md", "Commands by tool"],
-  ];
+  const tools = course.tools.map(({ path, label, section }) => [path, label, section]);
   const side = `<div class="side">
     <section class="resume" id="resume-card" hidden aria-labelledby="resume-title"><h2 id="resume-title">Pick up where you left off</h2><p><a id="resume" href="/"></a></p></section>
     ${
@@ -377,7 +406,7 @@ export function dashboard(course, view, { labMode = false, can = () => false } =
         ? `<section aria-labelledby="partial-title"><h2 id="partial-title">Partial passes to finish</h2><ul class="tasks">${partials.map((t) => taskItem(course, view, t)).join("")}</ul></section>`
         : ""
     }
-    <section aria-labelledby="tools-title"><h2 id="tools-title">Course tools</h2><ul class="toolbox">${tools.map(([p, t]) => `<li>${anchor(p, t)}</li>`).join("")}<li><button type="button" class="linkish" data-find hidden>Find any page <kbd>/</kbd></button></li></ul></section></div>`;
+    <section aria-labelledby="tools-title"><h2 id="tools-title">Course tools</h2><ul class="toolbox">${tools.map(([p, t, h]) => `<li>${anchor(p, t, h)}</li>`).join("")}<li><button type="button" class="linkish" data-find hidden>Find any page <kbd>/</kbd></button></li></ul></section></div>`;
   const map = course.modules
     .map((m) => {
       const passed = m.core.filter((id) => state(view, id) === "pass").length;
@@ -392,46 +421,47 @@ export function dashboard(course, view, { labMode = false, can = () => false } =
       const open = isExtraModule(m) ? `<li class="extra mod-extra" id="module-${escape(m.id)}"><div class="extra-in"><div class="mod">` : `<li class="mod${complete ? " complete" : ""}" id="module-${escape(m.id)}">`;
       return `${open}
       <div class="mod-head"><span class="mod-num" aria-hidden="true">${complete ? CHECK : escape(m.id)}</span>
-      <h3><span class="vh">Module ${escape(m.id)}: </span>${escape(m.title)}</h3><p class="mod-count">${count}${complete ? '<span class="vh">, module complete</span>' : ""}</p>${art(m.id)}</div>
+      <h3><span class="vh">Module ${escape(m.id)}: </span>${escape(m.title)}</h3><p class="mod-count">${count}${complete ? '<span class="vh">, module complete</span>' : ""}</p>${art(m)}</div>
       <div class="mod-body"><ul class="lessons">${m.docs.map((d) => lessonItem(course.lessons.get(d))).join("")}</ul>
       ${m.core.length ? `<ul class="tasks">${moduleTasks(m).map((t) => taskItem(course, view, t)).join("")}</ul>` : ""}</div>${isExtraModule(m) ? "</div></div>" : ""}</li>`;
     })
     .join("");
-  const nextOpts = snap?.next ? runOptions(snap.next, { labMode, can }) : {};
+  const nextOpts = snap?.next ? runOptions(snap.next, { can }) : {};
   return `${hero}<div class="cols">${nextUp(course, view, nextOpts)}${side}</div>
     <section class="course" id="course" aria-labelledby="course-title"><h2 id="course-title">Course map</h2>
     <p class="course-intro">Read the lessons, then do the drills, module by module. ${anchor("docs/00-roadmap.md", "The syllabus")} explains the route.</p>
     <ol class="map">${map}</ol></section>`;
 }
 
-const taskWord = (id) => (id.startsWith("mock") ? `mock exam ${id.slice(4)}` : `drill ${id}`);
-const cliCheck = (id) =>
-  id === "mock2" ? "./drills/mock2/check.sh" : id === "mock1" ? "./drills/progress.sh mark mock1" : `./drills/check.sh ${id}`;
+// "Mock exam A" reads "mock exam A" mid-sentence: only the first letter changes.
+const lowerFirst = (text) => text.replace(/^./, (c) => c.toLowerCase());
+const taskWord = (course, id) => (isMock(id) ? lowerFirst(course.drill(id).title) : `drill ${id}`);
+const cliCheck = (course, id) =>
+  isMock(id) && course.mock(id)?.kind === "questions" ? cli(`mock ${id}`) : cli(`check ${id}`);
 const runButton = (action, id, label, primary) =>
   `<button type="button"${primary ? "" : ' class="secondary"'} data-run="${action}" data-id="${escape(id)}">${escape(label)}</button>`;
 
-// What a learner can do for a drill from the browser: the course's own scripts, run here or in the lab.
-function runOptions(id, { labMode, can }) {
-  const inLab = labMode && (id === "01" || id === "13");
-  return { inLab, check: inLab || (!labMode && can("check", id)), setup: !labMode && can("setup", id), record: !labMode && can("mark", id) };
+// What a learner can do for a task from the browser: the course's own CLI, run on this machine.
+function runOptions(id, { can }) {
+  return { check: can("check", id), setup: can("setup", id), record: can("mark", id) };
 }
 
-const timerButton = (id, minutes) =>
+const timerButton = (course, id, minutes) =>
   minutes
-    ? `<button type="button" class="secondary timer-start" data-timer="${escape(id)}" data-minutes="${minutes}" data-label="${escape(taskWord(id).replace(/^./, (c) => c.toUpperCase()))}">Start a ${minutes}-minute timer</button>`
+    ? `<button type="button" class="secondary timer-start" data-timer="${escape(id)}" data-minutes="${minutes}" data-label="${escape(taskWord(course, id).replace(/^./, (c) => c.toUpperCase()))}">Start a ${minutes}-minute timer</button>`
     : "";
 
-/** The target time a task sheet sets, in minutes: "Target time: 15 min", or mock exam 2's "Time: 90 minutes". */
-export function targetMinutes(html) {
+/** The target time for a task: the sheet's `minutes` frontmatter, else "Target time: 15 min" in its text. */
+export function targetMinutes(html, meta = {}) {
+  if (Number.isInteger(meta.minutes)) return meta.minutes;
   const m = /<strong>(?:Target time|Time):<\/strong>\s*(\d+)\s*min/.exec(html);
   return m ? Number(m[1]) : null;
 }
 
-function runRow(id, st, opts, { again = st === "pass", extra = "" } = {}) {
+function runRow(course, id, st, opts, { again = st === "pass", extra = "" } = {}) {
   const buttons = [];
-  if (opts.setup && st !== "pass") buttons.push(runButton("setup", id, `Set up ${taskWord(id)}`, false));
-  if (opts.inLab) buttons.push(runButton("lab", id, `Check ${id} in lab`, !again));
-  else if (opts.check) buttons.push(runButton("check", id, again ? "Check again" : `Check ${taskWord(id)}`, !again));
+  if (opts.setup && st !== "pass") buttons.push(runButton("setup", id, `Set up ${taskWord(course, id)}`, false));
+  if (opts.check) buttons.push(runButton("check", id, again ? "Check again" : `Check ${taskWord(course, id)}`, !again));
   if (extra) buttons.push(extra);
   return buttons.length ? `<div class="run-row">${buttons.join("")}</div>` : "";
 }
@@ -444,17 +474,16 @@ export function taskStates(course, view) {
 }
 
 /** The answer to "have I done this?" under a drill's title, with what to do next. */
-export function statusPlate(course, view, id, { labMode = false, can = () => false, minutes = null } = {}) {
+export function statusPlate(course, view, id, { can = () => false, minutes = null } = {}) {
   const mod = course.modules.find((m) => [...m.core, ...m.twins].includes(id));
   const twin = Boolean(mod?.twins.includes(id));
-  const opts = runOptions(id, { labMode, can });
+  const opts = runOptions(id, { can });
   const st = state(view, id);
   const rec = view.snap?.records[id];
   const next = upNext(view, id);
-  const reboot = id === "mock2" ? "reboot (everything must survive it), then " : "";
   const whenDone = opts.check
-    ? `When you're done, ${reboot}check your work.`
-    : `When you're done, ${checkPhrase(id)}.`;
+    ? "When you're done, check your work."
+    : `When you're done, ${checkPhrase(course, id)}.`;
   let title, text;
   if (st === "unknown") {
     title = WORDS.unknown;
@@ -464,7 +493,7 @@ export function statusPlate(course, view, id, { labMode = false, can = () => fal
     text = `You passed this on ${date(rec.date)}. ${opts.check ? "Check again any time; a" : "A"} later failure never removes a pass.`;
   } else if (st === "partial") {
     title = "Partial pass";
-    text = `On ${date(rec.date)} some checks passed, but not all of them. Fix what failed, and check the skipped steps on the host they need, such as the RHEL VM for SELinux.`;
+    text = `On ${date(rec.date)} everything that could be checked passed, but some checks were skipped on that machine. Run the check again where they can run: the SKIP lines say what they need.`;
   } else if (next) {
     title = "Up next";
     text = `This is your next core task. ${whenDone}`;
@@ -475,39 +504,56 @@ export function statusPlate(course, view, id, { labMode = false, can = () => fal
   const after = view.snap?.next;
   const onward =
     st === "pass" && after && after !== id
-      ? `<p class="plate-onward"><a href="${escape(taskHref(course, after))}">Continue with ${escape(after.startsWith("mock") ? taskName(course, after).toLowerCase() : `drill ${after}: ${taskName(course, after)}`)}</a></p>`
+      ? `<p class="plate-onward"><a href="${escape(taskHref(course, after))}">Continue with ${escape(isMock(after) ? lowerFirst(taskName(course, after)) : `drill ${after}: ${taskName(course, after)}`)}</a></p>`
       : "";
   const elsewhere =
     opts.record && (st === "none" || st === "partial")
-      ? `<p class="plate-elsewhere">${st === "partial" ? "Finished the skipped steps somewhere else?" : "Passed it on another machine?"} <button type="button" class="linkish" data-run="mark" data-id="${escape(id)}">Mark it as passed</button></p>`
+      ? `<p class="plate-elsewhere">${st === "partial" ? "Ran the skipped checks somewhere else?" : "Passed it on another machine?"} <button type="button" class="linkish" data-run="mark" data-id="${escape(id)}">Mark it as passed</button></p>`
       : "";
   return `<section class="plate ${st}${next ? " next" : ""}" id="plate" data-plate="${escape(id)}" aria-labelledby="plate-title"><span class="plate-mark">${mark(st + (next ? " next" : ""))}</span>
     <div class="plate-body"><h2 id="plate-title" class="plate-title">${title}</h2><p class="plate-text">${text}</p>
     ${twin ? `<p class="plate-note">Optional twin: it doesn't count toward the ${view.snap?.total ?? "core"} core tasks or change your next step.</p>` : ""}${
-      st === "unknown" ? "" : runRow(id, st, opts, { extra: timerButton(id, minutes) })
+      st === "unknown" ? "" : runRow(course, id, st, opts, { extra: timerButton(course, id, minutes) })
     }${elsewhere}${onward}</div>${st === "pass" ? '<span class="stamp" aria-hidden="true">Passed</span>' : ""}</section>`;
 }
 
 /** The drill's record, with a way to remove it, under "Check your work". */
-export function recordLine(view, id, { labMode = false, can = () => false } = {}) {
+export function recordLine(view, id, { can = () => false } = {}) {
   const rec = view.snap?.records[id];
   if (!rec) return "";
-  const remove = !labMode && can("unmark", id)
+  const remove = can("unmark", id)
     ? ` <button type="button" class="linkish" data-run="unmark" data-id="${escape(id)}" data-confirm="Remove this record? Select again to confirm">Remove this record</button>`
     : "";
   return `<p class="record-line">${mark(rec.status)}<span>Recorded as ${rec.status === "pass" ? "passed" : "a partial pass"} on ${date(rec.date)}.</span>${remove}</p>`;
 }
 
-export function reader(course, page, rendered, view, { labMode = false, can = () => false, minutes = null, solution } = {}) {
-  const id =
-    /^drills\/(\d\d)-[^/]+\.md$/.exec(page.path)?.[1] ??
-    (page.path === "drills/mock2/README.md" ? "mock2" : undefined);
-  const solutionPath = id === "mock2" ? "drills/mock2/solution.sh" : `drills/solutions/${id}.sh`;
+// What kind of work a drill is, in the learner's words.
+const KIND_WORDS = {
+  host: "Hands-on on this machine",
+  artifact: "Build files; graded offline",
+  "aws-live": "Live AWS lab: creates real resources",
+  "claude-api": "Calls the Claude API",
+};
+
+function drillFacts(course, id, meta, minutes) {
+  if (!meta || isMock(id)) return "";
+  const chips = [];
+  if (meta.kind && KIND_WORDS[meta.kind]) chips.push(`<span class="fact fact-${escape(meta.kind)}">${escape(KIND_WORDS[meta.kind])}</span>`);
+  if (minutes) chips.push(`<span class="fact">Target time ${minutes} min</span>`);
+  if (Number(meta.cost_usd) > 0) chips.push(`<span class="fact fact-cost">Costs about $${escape(Number(meta.cost_usd).toFixed(2))} a check</span>`);
+  const tasks = (Array.isArray(meta.tasks) ? meta.tasks : []).map(String);
+  if (tasks.length) chips.push(`<span class="fact">Exam task${tasks.length === 1 ? "" : "s"} ${tasks.map(escape).join(", ")}</span>`);
+  return chips.length ? `<p class="drill-facts">${chips.join("")}</p>` : "";
+}
+
+export function reader(course, page, rendered, view, { can = () => false, minutes = null, solution } = {}) {
+  const id = taskOf(course, page.path) ?? undefined;
+  const solutionPath = id && !isMock(id) ? `drills/solutions/${id}` : null;
   const lesson = /^docs\/(\d\d)-[^/]+\.md$/.exec(page.path)?.[1];
   const mod = course.modules.find((m) =>
     id ? [...m.core, ...m.twins].includes(id) : m.docs.includes(lesson),
   );
-  const opts = id ? runOptions(id, { labMode, can }) : {};
+  const opts = id ? runOptions(id, { can }) : {};
 
   // Lift the page title out of the article so the status plate sits right under it.
   const title = /^\s*<h1\b[\s\S]*?<\/h1>/.exec(rendered);
@@ -531,7 +577,7 @@ export function reader(course, page, rendered, view, { labMode = false, can = ()
     ? `<p class="read-time">${shortRead === fullRead ? shortRead : `<span class="rt-core">${shortRead}</span><span class="rt-all">${fullRead}</span>`}</p>`
     : "";
   const extraPage = isExtraModule(mod)
-    ? `<p class="extra-page">Optional extra: this module goes beyond the EX188 objectives. <button type="button" class="linkish" data-extras>Show extras</button></p>`
+    ? `<p class="extra-page">Optional extra: this module goes beyond the ${escape(course.exam.code)} objectives. <button type="button" class="linkish" data-extras>Show extras</button></p>`
     : "";
   const extraNote = !extraPage && hidden
     ? `<p class="extras-note">${hidden === 1 ? "One section" : `${hidden} sections`} beyond the exam ${hidden === 1 ? "is" : "are"} hidden. <button type="button" class="linkish" data-extras>Show extras</button></p>`
@@ -550,8 +596,9 @@ export function reader(course, page, rendered, view, { labMode = false, can = ()
     <div class="console-head"><h2 id="console-title" class="console-title">Output</h2><span class="console-state" id="console-state"></span><button type="button" class="quiet" data-console-close>Hide</button></div>
     <pre class="log" id="log" tabindex="0"></pre><p class="console-verdict" id="verdict" role="status"></p></section>`
     : "";
-  const meta = readTime || extraNote ? `<div class="page-meta">${readTime}${extraNote}</div>` : "";
-  const head = `<div class="page-head">${crumb}${h1}${meta}${extraPage}${id ? statusPlate(course, view, id, { labMode, can, minutes }) + console_ : readChip}</div>`;
+  const facts = id ? drillFacts(course, id, page.meta, minutes) : "";
+  const meta = readTime || extraNote || facts ? `<div class="page-meta">${facts}${readTime}${extraNote}</div>` : "";
+  const head = `<div class="page-head">${crumb}${h1}${meta}${extraPage}${id ? statusPlate(course, view, id, { can, minutes }) + console_ : readChip}</div>`;
 
   const passed = mod ? mod.core.filter((t) => state(view, t) === "pass").length : 0;
   const moduleNav = mod
@@ -572,7 +619,7 @@ export function reader(course, page, rendered, view, { labMode = false, can = ()
   const related =
     id && mod
       ? `<nav class="related" aria-label="Related reading"><p class="rail-sub">Related reading</p>
-    <ul class="lessons">${mod.docs.map((d) => lessonItem(course.lessons.get(d))).join("")}<li class="plain">${anchor("docs/references.md", "Manuals and further reading", `module-${mod.id}-${mod.title.toLowerCase().replaceAll(" ", "-")}`)}</li></ul></nav>`
+    <ul class="lessons">${mod.docs.map((d) => lessonItem(course.lessons.get(d))).join("")}${course.has("docs/references.md") ? `<li class="plain">${anchor("docs/references.md", "Manuals and further reading", headingId(`Module ${mod.id}: ${mod.title}`))}</li>` : ""}</ul></nav>`
       : "";
   const toc =
     sections.length >= 2
@@ -582,20 +629,22 @@ export function reader(course, page, rendered, view, { labMode = false, can = ()
       : "";
   const rail = moduleNav || related || toc ? `<aside class="rail" id="side-menu">${moduleNav}${related}${toc}</aside>` : "";
 
-  const cli = id ? cliCheck(id) : "";
+  const command = id ? cliCheck(course, id) : "";
+  const workDir = id && !isMock(id) ? `work/${id}/` : "";
   const explain = !id
     ? ""
-    : opts.inLab
-      ? `<p>Runs the existing checker as student in your selected practice lab, not on this machine.${id === "01" ? " The checker starts and removes its own drill01-check probe." : ""}</p>`
-      : opts.check
-        ? `<p>Runs <code>${escape(cli)}</code> on this machine, as you, and shows its output here. For drills that build an image, it rebuilds that image from your Containerfile first, then checks the end state, so start any containers the drill needs${id === "mock2" ? ", then reboot" : ""}. A pass is recorded in your progress.</p>`
-        : `<p>This drill is graded in ${labMode ? "the lab's" : "your"} terminal. From the repository where you did the work:</p><pre><code>${escape(cli)}</code></pre>`;
+    : opts.check
+      ? `<p>Runs <code>${escape(command)}</code> on this machine, as you, and shows its output here. It grades what you built${workDir ? ` in <code>${escape(workDir)}</code>` : ""}, not the steps you took. A pass is recorded in your progress.</p>`
+      : `<p>This drill is graded in your terminal. From the course repository:</p><pre><code>${escape(command)}</code></pre>`;
+  const spoiler = solutionPath
+    ? `<details class="spoiler"><summary>Reference solution (spoilers)</summary><p>Reading it doesn't record a pass, and it's never executed here. ${solution || !course.has(solutionPath) ? "" : anchor(solutionPath, "Read the solution")}</p>${
+        solution ? `<div class="solution-box">${solution}${course.has(solutionPath) ? `<p class="solution-open">${anchor(solutionPath, "Browse the solution files")}</p>` : ""}</div>` : ""
+      }</details>`
+    : "";
   const actions = id
     ? `<section class="actions" aria-labelledby="check-title"><h2 id="check-title">Check your work</h2>
-    ${explain}${runRow(id, state(view, id), opts, { again: false })}<div id="record-line">${recordLine(view, id, { labMode, can })}</div>
-    <details class="spoiler"><summary>Reference solution (spoilers)</summary><p>Reading it doesn't record a pass, and it's never executed here. ${solution ? "" : anchor(solutionPath, "Read the solution")}</p>${
-      solution ? `<div class="solution-box">${solution}<p class="solution-open">${anchor(solutionPath, "Open as its own page")}</p></div>` : ""
-    }</details></section>`
+    ${explain}${runRow(course, id, state(view, id), opts, { again: false })}<div id="record-line">${recordLine(view, id, { can })}</div>
+    ${spoiler}</section>`
     : "";
 
   const core = course.modules.flatMap((m) => m.core);

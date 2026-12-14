@@ -1,66 +1,66 @@
-// Runs the course's own scripts for the reader's buttons, on the machine where the server runs,
-// as the learner. Requests choose from a fixed list of (action, drill) pairs; nothing from the
-// request reaches a command line except an ID that is already known to drills/modules.tsv.
+// Runs the course's own CLI for the reader's buttons, on the machine where the server runs, as the
+// learner. Requests choose from a fixed list of (action, task) pairs; nothing from the request
+// reaches a command line except an id that course.yaml already lists.
 import { spawn } from "node:child_process";
-import { readdir, readFile } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { allTasks, MOCK_ID } from "../lib/course.mjs";
+import { checkerFor } from "../lib/harness.mjs";
 
+const CLI = fileURLToPath(new URL("../cli.mjs", import.meta.url));
 const MAX_LINES = 4000;
 const MAX_LINE = 2000;
 const LIMITS = { check: 10 * 60_000, setup: 10 * 60_000, mark: 30_000, unmark: 30_000 };
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
+const exists = (path) => access(path).then(() => true, () => false);
 
-function defaultSpawn(script, args, options) {
-  // Its own process group, so stopping a check also stops the podman commands it started.
-  return spawn("bash", [script, ...args], { ...options, stdio: ["ignore", "pipe", "pipe"], detached: true });
+function defaultSpawn(args, options) {
+  // Its own process group, so stopping a check also stops whatever the checker started.
+  return spawn(process.execPath, [CLI, ...args], { ...options, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
 }
 
-/** The checker's summary decides the result, as it does for the CLI's progress record. */
+/** The harness's Result line decides the outcome, as it does for the CLI's progress record. */
 export function outcome(action, code, lines) {
   if (action !== "check") return code === 0 ? "done" : "error";
-  const text = lines.join("\n");
-  let pass, fail, skip, m;
-  if ((m = /Result: (\d+) passed, (\d+) failed, (\d+) skipped/.exec(text))) {
-    [pass, fail, skip] = m.slice(1).map(Number);
-  } else if ((m = /Result: (\d+) \/ (\d+) passed.*?, (\d+) skipped/.exec(text))) {
-    // Mock exam 2 reports "P / T passed (N%), S skipped".
-    [pass, fail, skip] = [Number(m[1]), Number(m[2]) - Number(m[1]), Number(m[3])];
-  } else return "error";
+  const m = /Result: (\d+) passed, (\d+) failed, (\d+) skipped/.exec(lines.join("\n"));
+  if (!m) return "error";
+  const [pass, fail, skip] = m.slice(1).map(Number);
   if (fail > 0) return "fail";
   if (pass === 0) return "skip";
   return skip > 0 ? "partial" : "pass";
 }
 
-export async function createRunner({ root, modules, progressFile, spawnScript = defaultSpawn }) {
-  const ids = new Set(modules.flatMap((m) => [...m.core, ...m.twins]));
-  const checks = new Set(
-    (await readdir(join(root, "drills/checks")).catch(() => []))
-      .map((f) => /^(\d\d)\.sh$/.exec(f)?.[1])
-      .filter(Boolean),
-  );
-  const setupScript = await readFile(join(root, "drills/setup.sh"), "utf8").catch(() => "");
-  const setups = new Set([...setupScript.matchAll(/^setup(\d\d)\(\)/gm)].map((m) => m[1]));
+export async function createRunner({ course, progressFile, spawnCli = defaultSpawn }) {
+  const ids = new Set(allTasks(course).map((t) => t.id));
+  const checks = new Set();
+  const setups = new Set();
+  for (const id of ids) {
+    if (MOCK_ID.test(id)) {
+      if (course.mocks.find((m) => m.id === id)?.kind === "drills") checks.add(id);
+      continue;
+    }
+    if (await checkerFor(course.root, id)) checks.add(id);
+    const fixtures = join(course.root, "drills", "fixtures", id);
+    if ((await exists(join(fixtures, "start"))) || (await exists(join(fixtures, "setup.sh")))) setups.add(id);
+  }
 
   function command(action, id) {
     if (!ids.has(id)) return null;
-    if (action === "check")
-      return id === "mock2" ? ["drills/mock2/check.sh"] : checks.has(id) ? ["drills/check.sh", id] : null;
-    if (action === "setup")
-      return id === "mock2" ? ["drills/mock2/setup.sh"] : setups.has(id) ? ["drills/setup.sh", id] : null;
-    if (action === "mark" || action === "unmark") return ["drills/progress.sh", action, id];
+    if (action === "check") return checks.has(id) ? ["check", id] : null;
+    if (action === "setup") return setups.has(id) ? ["setup", id] : null;
+    if (action === "mark" || action === "unmark") return ["progress", action, id];
     return null;
   }
 
   return {
     can: (action, id) => command(action, id) !== null,
-    /** Starts a script. onLine gets each output line without colour codes. */
+    /** Starts the CLI. onLine gets each output line without colour codes. */
     run(action, id, onLine) {
-      const [script, ...args] = command(action, id);
-      const child = spawnScript(join(root, script), args, {
-        cwd: root,
-        // The same record the reader shows. On a non-RHEL machine the scripts hand off to the lab, which
-        // keeps its own record; ./drills/progress.sh raw reads that one, so the reader agrees.
-        env: { ...process.env, EX188_PROGRESS: progressFile },
+      const child = spawnCli(command(action, id), {
+        cwd: course.root,
+        // The same record the reader shows.
+        env: { ...process.env, COURSE_PROGRESS: progressFile },
       });
       const lines = [];
       let finished = false;

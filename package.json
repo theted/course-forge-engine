@@ -1,0 +1,27 @@
+{
+  "name": "course-forge-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Course-agnostic study app and drill harness. Copied verbatim into each course repo; edit it in the forge.",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "course": "./cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.1",
+    "@fontsource-variable/atkinson-hyperlegible-next": "5.3.1",
+    "ajv": "8.17.1",
+    "domhandler": "6.0.1",
+    "highlight.js": "11.11.1",
+    "htmlparser2": "12.0.0",
+    "markdown-it": "15.0.3",
+    "sanitize-html": "2.18.2",
+    "yaml": "2.8.1"
+  }
+}
