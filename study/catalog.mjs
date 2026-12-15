@@ -58,17 +58,36 @@ function manifestFor(course) {
   };
 }
 
-function git(root, args, stdin = '') {
+function gitEnv() {
+  // A caller (e.g. a Git hook) may export its own index or object store.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+  env.GIT_ALLOW_PROTOCOL = '';
+  env.GIT_NO_LAZY_FETCH = '1';
+  env.GIT_TERMINAL_PROMPT = '0';
+  return env;
+}
+
+/**
+ * The Git checkout holding the course: its own, or one it sits inside (the forge's demo course
+ * is a folder of the forge repo). Null when there is none. Commands then run from the course
+ * folder, so ls-files sees only the course's files, with paths relative to it.
+ */
+export function gitCheckout(root) {
+  return new Promise(resolve => {
+    execFile('git', ['-c', 'core.fsmonitor=false', 'rev-parse', '--path-format=absolute', '--git-dir', '--show-toplevel'],
+      { cwd: root, env: gitEnv(), encoding: 'utf8' }, (err, output) => {
+        const [gitDir, top] = err ? [] : output.trim().split('\n');
+        resolve(gitDir && top ? { gitDir, top } : null);
+      });
+  });
+}
+
+function git(checkout, root, args, stdin = '') {
   return new Promise((resolve, reject) => {
-    // A caller (e.g. a Git hook) may export its own index or object store.
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
-    env.GIT_ALLOW_PROTOCOL = '';
-    env.GIT_NO_LAZY_FETCH = '1';
-    env.GIT_TERMINAL_PROMPT = '0';
     const child = execFile('git', [
       '--no-optional-locks', '--no-replace-objects', '--literal-pathspecs',
-      `--git-dir=${join(root, '.git')}`, '-c', 'core.fsmonitor=false', ...args,
-    ], { cwd: root, env, encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 }, (err, output) => {
+      `--git-dir=${checkout.gitDir}`, `--work-tree=${checkout.top}`, '-c', 'core.fsmonitor=false', ...args,
+    ], { cwd: root, env: gitEnv(), encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 }, (err, output) => {
       if (err) reject(new Error('Cannot read the course Git index at the supplied root', { cause: err }));
       else resolve(output);
     });
@@ -82,14 +101,16 @@ function git(root, args, stdin = '') {
 async function courseSources(root, kindOf) {
   // Read regular stage-zero *blobs*, never files reached by working-tree
   // paths. Local edits, symlinks, Git filters and untracked notes stay private.
-  const index = await git(root, ['ls-files', '--stage', '-z']);
+  const checkout = await gitCheckout(root);
+  if (!checkout) throw new Error('Cannot read the course Git index at the supplied root: not inside a Git checkout');
+  const index = await git(checkout, root, ['ls-files', '--stage', '-z']);
   const entries = [];
   for (const record of index.toString().split('\0')) {
     const match = /^100(?:644|755) ([0-9a-f]+) 0\t(.+)$/u.exec(record);
     if (match && kindOf(match[2])) entries.push({ oid: match[1], path: match[2], kind: kindOf(match[2]) });
   }
   if (!entries.length) return new Map();
-  const batch = await git(root, ['cat-file', '--batch'], entries.map(e => e.oid + '\n').join(''));
+  const batch = await git(checkout, root, ['cat-file', '--batch'], entries.map(e => e.oid + '\n').join(''));
   const sources = new Map();
   let offset = 0;
   for (const { oid, path, kind } of entries) {
@@ -350,7 +371,8 @@ function renderDocument(path, doc, pages, documents, images) {
 }
 
 /**
- * Snapshot an explicit Git checkout. render() takes an exact pages key, not a URL.
+ * Snapshot the course's tracked files: a Git checkout, or a folder inside one. render() takes an
+ * exact pages key, not a URL.
  * `course` (from course.yaml) adds its reader.include and reader.listings patterns.
  */
 export async function createCatalog(root, course = null) {

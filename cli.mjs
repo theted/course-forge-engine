@@ -209,10 +209,8 @@ async function selftestCommand(course, args) {
 
 async function auditCommand(course) {
   let catalog = null;
-  if (await exists(join(course.root, '.git'))) {
-    const { createCatalog } = await import('./study/catalog.mjs');
-    catalog = await createCatalog(course.root, course);
-  }
+  const { createCatalog, gitCheckout } = await import('./study/catalog.mjs');
+  if (await gitCheckout(course.root)) catalog = await createCatalog(course.root, course);
   const { errors, warnings, matrix } = await audit(course, { catalog });
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   console.log(`Coverage of the ${plural(matrix.length, 'exam task statement')} (lessons / drills / practice questions / mock questions):`);

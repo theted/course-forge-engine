@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { DomUtils as dom, parseDocument } from 'htmlparser2';
-import { createCatalog, globRegex } from '../study/catalog.mjs';
+import { createCatalog, gitCheckout, globRegex } from '../study/catalog.mjs';
 import { parseCourse } from '../lib/course.mjs';
 import { DEMO, demoCourse } from './helpers.mjs';
 
@@ -106,6 +106,23 @@ test('course reader patterns add listings and pages; nothing else enters', async
   assert.ok(tags(course.render('app/server.js'), 'span').some(s => s.attribs.class === 'hljs-keyword'));
 });
 
+test('a course in a folder of a larger checkout sees only its own files, by course-relative path', async t => {
+  const { dir } = await fixture(t, {
+    'README.md': '# The forge',
+    'docs/forge.md': '# Not the course',
+    'examples/demo/README.md': '# Demo',
+    'examples/demo/docs/10-lesson.md': '# Lesson',
+  });
+  const course = await createCatalog(join(dir, 'examples/demo'));
+  assert.deepEqual([...course.pages.keys()].sort(), ['README.md', 'docs', 'docs/10-lesson.md']);
+  assert.equal(course.pages.get('README.md').title, 'Demo');
+  assert.deepEqual(await gitCheckout(join(dir, 'examples/demo')), { gitDir: join(dir, '.git'), top: dir });
+  const outside = await mkdtemp(join(tmpdir(), 'catalog-none-'));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  assert.equal(await gitCheckout(outside), null);
+  await assert.rejects(createCatalog(outside), /not inside a Git checkout/);
+});
+
 test('Containerfile listings and labelled examples get colour without changing copied text', async t => {
   const source = '# Build stage\nFROM base AS build\nRUN printf "%s" "<ready> & done"\n';
   const path = 'drills/solutions/01/Containerfile';
@@ -177,7 +194,8 @@ test('the explicit root, matching names and regular tracked blobs are all requir
     assert.throws(() => catalog.render(path), RangeError);
   }
   await assert.rejects(() => createCatalog('.'), /absolute repository root/);
-  await assert.rejects(() => createCatalog(join(dir, 'docs')), /course Git index/);
+  // A subfolder is a course of its own: nothing above it is reachable.
+  assert.ok(!(await createCatalog(join(dir, 'docs'))).pages.has('README.md'));
 });
 
 test('sanitize authored HTML, keep code literal, and never leave an unsupported link clickable', async t => {
