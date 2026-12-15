@@ -28,6 +28,8 @@ npm run demo           # the demo course's audit and selftest, against this chec
 npm run demo:study     # the demo course's study app, served from this checkout
 ```
 
+CI (`.github/workflows/engine.yml`) runs the tests and the demo on every push.
+
 To see a change in a real course while you work, link this checkout into it from the forge:
 `bin/forge dev <course-dir>` (and `bin/forge dev <course-dir> --off` to go back to its pinned tag).
 The course's app and checkers then run this checkout's code; restart `bin/course study` to pick
