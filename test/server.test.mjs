@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { DomUtils as dom, parseDocument } from 'htmlparser2';
 import { detectEnvironment, startStudy } from '../study/server.mjs';
-import { demoCourse } from './helpers.mjs';
+import { demoCourse, ENGINE } from './helpers.mjs';
 
 const WELCOME = 'demo_welcome=1';
 
@@ -153,6 +155,24 @@ test('fonts are served from the allowlist and permitted by the content policy', 
   assert.equal(font.headers.get('content-type'), 'font/woff2');
   assert.match(font.headers.get('content-security-policy'), /font-src 'self'/);
   assert.equal((await req('/assets/fonts/other.woff2')).status, 404);
+});
+
+test('fonts are found where a course installs the engine: npm hoists them beside it', async t => {
+  // A course's node_modules: the engine as a package, its own packages next to it.
+  const dir = await mkdtemp(join(tmpdir(), 'engine-hoisted-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const modules = join(dir, 'node_modules');
+  const engine = join(modules, 'course-forge-engine');
+  await mkdir(engine, { recursive: true });
+  for (const name of ['cli.mjs', 'lib', 'study', 'package.json']) await cp(join(ENGINE, name), join(engine, name), { recursive: true });
+  for (const name of await readdir(join(ENGINE, 'node_modules'))) if (!name.startsWith('.')) await symlink(join(ENGINE, 'node_modules', name), join(modules, name));
+  const { startStudy: start } = await import(pathToFileURL(join(engine, 'study/server.mjs')).href);
+  const root = await demoCourse(t);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const app = await start({ root, port: 0, file: join(root, 'progress.tsv') });
+  t.after(() => app.close());
+  assert.equal((await fetch(app.origin + '/assets/fonts/mono.woff2')).status, 200);
+  assert.equal(warn.mock.callCount(), 0, 'no "fonts are not installed" warning');
 });
 
 test('a check runs the course CLI with the reader\'s record and returns the updated plate', async t => {

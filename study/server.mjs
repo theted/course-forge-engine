@@ -35,16 +35,24 @@ function readBody(req, limit) {
     req.on("error", reject);
   });
 }
-const fonts = "../node_modules/@fontsource-variable/atkinson-hyperlegible-";
+// Fonts are packages, found wherever npm put them: hoisted into a course's node_modules, or the
+// engine's own in its repo. null when they aren't installed.
+const font = file => {
+  try {
+    return import.meta.resolve(`@fontsource-variable/atkinson-hyperlegible-${file}`);
+  } catch {
+    return null;
+  }
+};
 const assets = new Map([
   ["/assets/study.css", ["text/css", "./public/study.css"]],
   ["/assets/study.js", ["text/javascript", "./public/study.js"]],
   ["/assets/search.mjs", ["text/javascript", "./public/search.mjs"]],
   ["/assets/practice.js", ["text/javascript", "./public/practice.js"]],
   ["/assets/practice.mjs", ["text/javascript", "./public/practice.mjs"]],
-  ["/assets/fonts/next.woff2", ["font/woff2", `${fonts}next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2`]],
-  ["/assets/fonts/next-italic.woff2", ["font/woff2", `${fonts}next/files/atkinson-hyperlegible-next-latin-wght-italic.woff2`]],
-  ["/assets/fonts/mono.woff2", ["font/woff2", `${fonts}mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2`]],
+  ["/assets/fonts/next.woff2", ["font/woff2", font("next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2")]],
+  ["/assets/fonts/next-italic.woff2", ["font/woff2", font("next/files/atkinson-hyperlegible-next-latin-wght-italic.woff2")]],
+  ["/assets/fonts/mono.woff2", ["font/woff2", font("mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2")]],
 ]);
 const policy = [
   "default-src 'none'",
@@ -130,9 +138,10 @@ export async function startStudy({
   await Promise.all(
     [...assets].map(async ([path, [type, file]]) => {
       try {
+        if (!file) throw Object.assign(new Error(`not installed: ${path}`), { code: "ENOENT" });
         staticFiles.set(path, [type, await readFile(new URL(file, import.meta.url))]);
       } catch (e) {
-        // Fonts come from npm: after a pull that added them, fall back to system fonts.
+        // Fonts come from npm: when they aren't installed, fall back to system fonts.
         if (e.code === "ENOENT" && type.startsWith("font/")) missingFonts.push(path);
         else throw e;
       }
