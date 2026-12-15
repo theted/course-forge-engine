@@ -31,6 +31,7 @@ async function open(t, { progress = '', ...options } = {}) {
   const html = await (await get('/')).text();
   const csrf = /name="study-csrf" content="([^"]+)"/.exec(html)?.[1];
   const post = (path, override = {}) => req(path, { method: 'POST', headers: { origin: app.origin, 'x-study-csrf': csrf, ...override } });
+  post.withBody = (path, body, override = {}) => req(path, { method: 'POST', body, headers: { origin: app.origin, 'x-study-csrf': csrf, 'content-type': 'application/json', ...override } });
   return { app, root, file, req, get, post, html };
 }
 
@@ -73,10 +74,10 @@ test('first home visit introduces the guide, then the dashboard and welcome page
 
 test('the dashboard shows the course map, the ring, the exam date and the next step from the record', async t => {
   const { html } = await open(t, { progress: '01\tpass\t2026-12-01\n03\tpass\t2026-12-02\n' });
-  assert.match(html, /1 of 3 core drills and mock exams passed/);
+  assert.match(html, /1 of 4 core drills and mock exams passed/);
   // The ring counts core tasks only: the passed twin 03 isn't in it.
-  assert.match(html, /class="ring" role="img" aria-label="33% of the core course passed"/);
-  assert.match(html, /<div class="exam-day" data-exam data-left="2">/);
+  assert.match(html, /class="ring" role="img" aria-label="25% of the core course passed"/);
+  assert.match(html, /<div class="exam-day" data-exam data-left="3">/);
   const next = dom.findOne(n => n.attribs?.class?.split(' ').includes('next-up'), parseDocument(html).children);
   assert.match(dom.textContent(next), /Up next.*Write a script that checks its arguments/s);
   assert.ok(dom.getElementsByTagName('a', next.children).some(a => a.attribs.href === '/read/drills/02-greet-script.md'));
@@ -95,7 +96,7 @@ test('every drill page says whether it is passed, partial, up next or not yet, f
   // Onward to the next core task without a record: 02 is partial, so the mock.
   assert.match(plate(passed).text, /Continue with mock exam A/);
   assert.match(passed, /<span class="mcell pass here" data-task="01">/);
-  assert.match(passed, /Course progress: 1 of 3 core drills and mock exams passed/);
+  assert.match(passed, /Course progress: 1 of 4 core drills and mock exams passed/);
   // Facts from the sheet's frontmatter: kind, time and exam tasks, never the raw YAML.
   assert.match(passed, /<span class="fact fact-artifact">[^<]+<\/span><span class="fact">Target time 15 min<\/span><span class="fact">Exam tasks 1\.1, 1\.2<\/span>/);
   assert.doesNotMatch(passed, /kind: artifact/);
@@ -106,7 +107,7 @@ test('every drill page says whether it is passed, partial, up next or not yet, f
   assert.match(plate(partial).text, /Ran the skipped checks somewhere else\?.*Mark it as passed/);
 
   const twin = await page('drills/03-twin-schema.md');
-  assert.match(plate(twin).text, /Passed.*Optional twin: it doesn't count toward the 3 core tasks/);
+  assert.match(plate(twin).text, /Passed.*Optional twin: it doesn't count toward the 4 core tasks/);
 
   const mock = await page('mocks/mock-a.md');
   assert.match(plate(mock).state, /\bnext\b/);
@@ -172,7 +173,7 @@ test('a check runs the course CLI with the reader\'s record and returns the upda
   assert.match(plate(final.plate).text, /Passed.*8 Dec 2026/);
   assert.equal(final.states['02'], 'pass');
   assert.equal(final.states['01'], 'none next');
-  assert.match(final.ministrip, /1 of 3 core drills/);
+  assert.match(final.ministrip, /1 of 4 core drills/);
 });
 
 test('setup, a real check, mark and unmark run through the course CLI', async t => {
@@ -199,7 +200,7 @@ test('setup, a real check, mark and unmark run through the course CLI', async t 
 test('a broken record shows as unknown, never as an empty course', async t => {
   const { html, get } = await open(t, { progress: '01\tpass\tyesterday\n' });
   assert.match(html, /Cannot read progress from bin\/course progress on this machine: progress TSV line 1/);
-  assert.doesNotMatch(html, /of 3 core/);
+  assert.doesNotMatch(html, /of 4 core/);
   assert.match(plate(await (await get('/read/drills/01-tool-schema.md')).text()).text, /Status unknown/);
 });
 
@@ -261,4 +262,103 @@ test('the public copy serves lessons on its public host only, and runs nothing',
 test('the server needs an absolute root, and the public copy needs a public host', async t => {
   await assert.rejects(startStudy({ root: '.', port: 0 }), /absolute path/);
   await assert.rejects(startStudy({ root: await demoCourse(t), port: 0, file: '/dev/null', readOnly: true }), /publicHost/);
+});
+
+// The bank a question page carries for practice.js.
+const bankOf = html => JSON.parse(/<script type="application\/json" id="bank">([\s\S]*?)<\/script>/.exec(html)[1]);
+
+test('the practice page carries the rendered bank, the answers on this machine, and where to send new ones', async t => {
+  const reviews = join(await demoCourse(t), 'reviews.jsonl');
+  await writeFile(reviews, JSON.stringify({ eid: 'e-00000001', qid: 'd1-enum', qhash: 'old', ts: '2026-12-01T00:00:00Z', correct: true, mode: 'practice' }) + '\n');
+  const { get, html } = await open(t, { reviews });
+  assert.match(html, /<a href="\/practice">Practice<\/a>/);
+  const page = await (await get('/practice')).text();
+  assert.match(page, /<h1>Practice questions<\/h1>/);
+  assert.match(page, /<script type="module" src="\/assets\/practice\.js"><\/script>/);
+  assert.match(page, /<option value="d1">Tool design \(60% of the exam\)<\/option>/);
+  assert.match(page, /<a href="\/mock\/mock-b">Mock exam B<\/a>/);
+  const bank = bankOf(page);
+  assert.equal(bank.slug, 'demo');
+  assert.equal(bank.save, '/reviews');
+  assert.deepEqual(bank.events.map(e => e.eid), ['e-00000001']);
+  assert.equal(bank.questions.length, 16);
+  const q = bank.questions.find(x => x.id === 'd1-additional-properties');
+  assert.match(q.stem, /<code>city<\/code>/);
+  assert.equal(q.lessonUrl, '/read/docs/10-tool-design.md#strict-input-schemas');
+  assert.equal(q.lessonLabel, '10: Tool definitions');
+  assert.match(q.options[2].html, /<code>&quot;additionalProperties&quot;: false<\/code>|<code>"additionalProperties": false<\/code>/);
+  assert.equal(bank.scenarios['weather-bot'].url, '/read/questions/scenarios/weather-bot.md');
+  assert.match(bank.scenarios['weather-bot'].html, /get_current_conditions/);
+  // No raw `<` from question text can end the JSON block early.
+  assert.doesNotMatch(/<script type="application\/json" id="bank">([\s\S]*?)<\/script>/.exec(page)[1], /</);
+  assert.equal((await get('/assets/practice.js')).status, 200);
+  assert.match(await (await get('/assets/practice.mjs')).text(), /export function reviewState/);
+});
+
+test('answers posted by the browser join this machine\'s log, once, and only for known questions', async t => {
+  const reviews = join(await demoCourse(t), 'reviews.jsonl');
+  const { post } = await open(t, { reviews });
+  const event = { eid: 'b6f1c2d4-0000-4000-8000-000000000001', qid: 'd2-exit-two', qhash: 'x', ts: '2026-12-15T10:00:00Z', correct: true, mode: 'practice' };
+  const send = (body, headers = {}, raw = false) => fetchPost(post, body, headers, raw);
+  assert.deepEqual(await send({ events: [event, { ...event, eid: 'c0000000-0000', qid: 'nope' }, { junk: 1 }] }), { status: 200, body: { added: 1 } });
+  assert.deepEqual(await send({ events: [event] }), { status: 200, body: { added: 0 } });
+  assert.equal((await send({ nope: 1 })).status, 400);
+  assert.equal((await send('{not json', {}, true)).status, 400);
+  assert.equal((await send({ events: [] }, { 'x-study-csrf': 'wrong' })).status, 403);
+  assert.equal((await readFile(reviews, 'utf8')).trim().split('\n').length, 1);
+});
+
+// POSTs a body with the session's token (open() gives headers but no body).
+async function fetchPost(post, body, headers = {}, raw = false) {
+  const response = await post.withBody('/reviews', raw ? body : JSON.stringify(body), headers);
+  const text = await response.text();
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { parsed = text; }
+  return { status: response.status, body: parsed };
+}
+
+test('a questions mock has its own timed page; a drills mock and an unknown id do not', async t => {
+  const { get } = await open(t);
+  const page = await (await get('/mock/mock-b')).text();
+  assert.match(page, /<h1>Mock exam B<\/h1>/);
+  assert.match(page, /data-mock="mock-b" data-minutes="8" data-local="1"/);
+  assert.match(page, /5 questions in 8 minutes/);
+  assert.match(page, /The pass mark is 720 on the 100-1000 scale \(about 72% right\)/);
+  assert.match(page, /id="console"/, 'a pass is recorded through the run console');
+  const bank = bankOf(page);
+  assert.equal(bank.questions.length, 5);
+  assert.ok(bank.questions.every(q => q.pool === 'mock'));
+  assert.equal((await get('/mock/mock-a')).status, 404);
+  assert.equal((await get('/mock/mock-z')).status, 404);
+  // The mock's reader page links to it, and records a pass taken elsewhere.
+  const sheet = await (await get('/read/mocks/mock-b.md')).text();
+  assert.match(sheet, /<a class="button" href="\/mock\/mock-b">Take mock exam B<\/a>/);
+  assert.match(sheet, /data-run="mark" data-id="mock-b"/);
+  assert.match(sheet, /id="console"/);
+});
+
+test('the dashboard counts what is due without carrying the question text', async t => {
+  const { html } = await open(t);
+  assert.match(html, /<section class="practice-summary" data-practice-summary/);
+  const bank = bankOf(html);
+  assert.deepEqual(Object.keys(bank.questions[0]).sort(), ['domain', 'hash', 'id', 'pool']);
+  assert.match(html, /<script type="module" src="\/assets\/practice\.js"><\/script>/);
+});
+
+test('the public copy practises in the browser only: pages yes, posting answers no', async t => {
+  const publicHost = 'demo.example.test';
+  const root = await demoCourse(t);
+  const app = await startStudy({ root, port: 0, file: '/dev/null', readOnly: true, publicHost });
+  t.after(() => app.close());
+  const page = await withHost(app.origin, { host: publicHost, path: '/practice', headers: { cookie: WELCOME } });
+  assert.equal(page.status, 200);
+  const bank = bankOf(page.body);
+  assert.equal(bank.save, null);
+  assert.deepEqual(bank.events, []);
+  assert.match(page.body, /kept in this browser\./);
+  const mock = await withHost(app.origin, { host: publicHost, path: '/mock/mock-b', headers: { cookie: WELCOME } });
+  assert.match(mock.body, /data-local="0"/);
+  assert.doesNotMatch(mock.body, /id="console"/);
+  const post = await withHost(app.origin, { host: publicHost, method: 'POST', path: '/reviews', headers: { origin: `https://${publicHost}`, 'x-study-csrf': 'x' } });
+  assert.equal(post.status, 403);
 });

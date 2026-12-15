@@ -6,16 +6,42 @@ import { isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createCatalog } from "./catalog.mjs";
 import { loadCourse } from "../lib/course.mjs";
+import { assembleForms } from "../lib/mockform.mjs";
+import { parseBank } from "../lib/questions.mjs";
+import { addReviews, readReviews, reviewsFile } from "../lib/reviews.mjs";
+import { validEvent } from "./public/practice.mjs";
+import { bankData, bankSummary, mockPage, practicePage, practiceSummary } from "./practice-views.mjs";
 import { mergeRecords, progressFile, progressSnapshot, readProgress } from "../lib/progress.mjs";
 import { layout, indexCourse, reader, dashboard, welcome, statusPlate, ministrip, recordLine, taskStates, targetMinutes, taskOf } from "./views.mjs";
 import { createRunner } from "./runner.mjs";
 
 const token = () => randomBytes(32).toString("hex");
+
+// A request body, up to `limit` bytes.
+function readBody(req, limit) {
+  return new Promise((resolveBody, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(Object.assign(new Error("too large"), { code: "too-large" }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolveBody(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
 const fonts = "../node_modules/@fontsource-variable/atkinson-hyperlegible-";
 const assets = new Map([
   ["/assets/study.css", ["text/css", "./public/study.css"]],
   ["/assets/study.js", ["text/javascript", "./public/study.js"]],
   ["/assets/search.mjs", ["text/javascript", "./public/search.mjs"]],
+  ["/assets/practice.js", ["text/javascript", "./public/practice.js"]],
+  ["/assets/practice.mjs", ["text/javascript", "./public/practice.mjs"]],
   ["/assets/fonts/next.woff2", ["font/woff2", `${fonts}next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2`]],
   ["/assets/fonts/next-italic.woff2", ["font/woff2", `${fonts}next/files/atkinson-hyperlegible-next-latin-wght-italic.woff2`]],
   ["/assets/fonts/mono.woff2", ["font/woff2", `${fonts}mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2`]],
@@ -46,6 +72,8 @@ export async function startStudy({
   file,
   spawnCli,
   progressSource,
+  // The answer log for question practice (tests pass one); the public copy keeps answers in the browser only.
+  reviews,
   // Public copy (behind a reverse proxy): lessons only. No scripts, no progress record.
   // Requests must carry Host: publicHost, and the server listens on bind.
   readOnly = false,
@@ -57,6 +85,15 @@ export async function startStudy({
   const config = await loadCourse(root);
   const catalog = await createCatalog(root, config);
   const course = indexCourse(catalog, config);
+  // The question bank, from tracked files only, like every page. A broken file is left out (the audit lists it).
+  const bank = parseBank(config, catalog.data);
+  if (bank.problems.length)
+    console.warn(`${bank.problems.length} question file problem(s): those questions are left out. Run bin/course audit.`);
+  const { forms, problems: formProblems } = assembleForms(config, bank);
+  course.practice = bank.questions.size > 0;
+  const reviewLog = readOnly ? null : (reviews ?? reviewsFile(config));
+  const answers = async () => (reviewLog ? (await readReviews(reviewLog)).events : []);
+  const save = readOnly ? null : "/reviews";
   // The record file when one is given (tests, or COURSE_PROGRESS), else ~/.course-forge/<slug>/progress.tsv.
   const recordFile = file ?? progressFile(config);
   const readRecord = progressSource ?? (() => readProgress(recordFile));
@@ -182,10 +219,11 @@ export async function startStudy({
       }
       if (req.method === "GET" && (url === "/" || url === "/dashboard")) {
         const view = await progressView();
+        const practice = course.practice ? practiceSummary(bankSummary(config, bank, { events: await answers(), save })) : "";
         return send(
           200,
           "text/html",
-          layout("Your study guide", dashboard(course, view, { can }), {
+          layout("Your study guide", dashboard(course, view, { can, practice }), {
             source,
             csrf,
             course,
@@ -193,8 +231,44 @@ export async function startStudy({
             home: true,
             extras,
             environment,
+            scripts: course.practice ? ["/assets/practice.js"] : [],
           }),
         );
+      }
+      if (req.method === "GET" && url === "/practice" && course.practice) {
+        const view = await progressView();
+        const data = bankData(config, bank, catalog, { events: await answers(), save });
+        return send(200, "text/html", layout("Practice questions", practicePage(course, config, data, { readOnly }), {
+          source, csrf, course, view, extras, environment, page: "practice", scripts: ["/assets/practice.js"],
+        }));
+      }
+      const mockMatch = req.method === "GET" && /^\/mock\/(mock-[a-z0-9]+)$/.exec(url);
+      const mock = mockMatch && config.mocks.find((m) => m.id === mockMatch[1] && m.kind === "questions");
+      if (mock) {
+        const view = await progressView();
+        const form = forms.get(mock.id) ?? null;
+        const items = form ? form.items.map((id) => bank.questions.get(id)) : [];
+        const data = bankData(config, bank, catalog, { events: await answers(), save, items });
+        const problem = formProblems.find((p) => p.startsWith(`${mock.id}:`)) ?? null;
+        return send(200, "text/html", layout(mock.title, mockPage(course, config, mock, form, data, { readOnly, problem }), {
+          source, csrf, course, view, extras, environment, page: `mock/${mock.id}`, here: mock.id, scripts: ["/assets/practice.js"],
+        }));
+      }
+      // Answers from the browser, into this machine's log (merged by event id, so a resend is harmless).
+      if (req.method === "POST" && url === "/reviews") {
+        if (req.headers["x-study-csrf"] !== csrf) return text(403, "Reload your study session.");
+        if (!reviewLog) return json(403, { error: "This copy keeps answers in the browser only." });
+        let body;
+        try {
+          body = JSON.parse(await readBody(req, 1 << 20));
+        } catch (e) {
+          return json(e.code === "too-large" ? 413 : 400, { error: e.code === "too-large" ? "Too many answers at once." : "Expected JSON: {events: [...]}" });
+        }
+        const events = Array.isArray(body?.events) ? body.events.filter(validEvent) : null;
+        if (!events) return json(400, { error: "Expected JSON: {events: [...]}" });
+        const known = new Set([...bank.questions.keys()]);
+        const added = await addReviews(reviewLog, events.filter((e) => known.has(e.qid)));
+        return json(200, { added });
       }
       if (req.method === "GET" && url.startsWith("/read/")) {
         let path;

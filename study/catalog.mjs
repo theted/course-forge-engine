@@ -46,6 +46,8 @@ function manifestFor(course) {
   ];
   return path => {
     if (path === commandIndexPath) return 'markdown';
+    // The question bank: data for the practice pages, never a page of its own.
+    if (/^questions\/[a-z0-9-]+\/[^/]+\.yaml$/.test(path)) return 'data';
     for (const [re, kind] of rules) if (re.test(path)) {
       // Markdown under a listing pattern is still a page; SVGs only count as diagrams.
       if (kind === 'code' && path.endsWith('.md')) return 'markdown';
@@ -357,8 +359,12 @@ export async function createCatalog(root, course = null) {
   const documents = new Map();
   const rendered = new Map();
   const images = new Map();
+  // Tracked question files and scenarios, as text, for the question bank.
+  const data = new Map();
   let commandSource = null;
   for (const [path, { kind, source: raw }] of await courseSources(root, manifestFor(course))) {
+    if (kind === 'data' || path.startsWith('questions/scenarios/')) data.set(path, raw);
+    if (kind === 'data') continue;
     if (kind === 'image') {
       images.set(path, raw);
     } else if (kind === 'markdown') {
@@ -409,11 +415,39 @@ export async function createCatalog(root, course = null) {
   return {
     pages,
     images,
+    data,
     commands,
     commandRecords: searchRecords(commands),
     render(path) {
       if (!rendered.has(path)) throw new RangeError('Page is not in this catalog');
       return rendered.get(path);
+    },
+    /**
+     * Markdown that is not a page, such as a question's stem or an option's explanation, rendered and
+     * sanitised like a page. Links resolve from `from` (a path in the course; the root by default).
+     * Returns {html, broken}: the labels of links the reader can't follow, which are shown as text.
+     */
+    fragment(source, { from = 'README.md', inline = false } = {}) {
+      const tree = parseDocument(sanitizeHtml(inline ? md.renderInline(source) : md.render(source), sanitizer));
+      const broken = [];
+      for (const image of dom.getElementsByTagName('img', tree.children)) {
+        image.name = 'span';
+        image.attribs = { class: 'reader-unavailable' };
+      }
+      for (const link of dom.getElementsByTagName('a', tree.children)) {
+        const attributes = resolveLink(link.attribs.href, from, pages, documents);
+        if (attributes) link.attribs = attributes;
+        else {
+          broken.push(dom.textContent(link));
+          link.name = 'span';
+          link.attribs = { class: 'reader-unavailable' };
+        }
+      }
+      return { html: dom.getInnerHTML(tree, { encodeEntities: 'utf8' }), broken };
+    },
+    /** The reader URL for a course link such as docs/10-x.md#heading, or null if it goes nowhere. */
+    link(href, from = 'README.md') {
+      return resolveLink(href, from, pages, documents)?.href ?? null;
     },
   };
 }

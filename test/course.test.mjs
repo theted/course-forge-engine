@@ -14,11 +14,13 @@ test('the demo manifest keeps learning order, twins, mocks, extras and task stat
   assert.deepEqual(c.modules.map(m => m.id), ['1', '2', '8', '9']);
   assert.deepEqual(c.modules[0], { id: '1', title: 'Design tools', docs: ['10'], core: ['01'], twins: ['03'], extra: false, icon: 'plug' });
   assert.equal(c.modules[3].extra, true);
-  assert.deepEqual(coreTasks(c), ['01', '02', 'mock-a']);
-  assert.deepEqual(allTasks(c).map(t => `${t.id}${t.twin ? '*' : ''}`), ['01', '03*', '02', 'mock-a']);
+  assert.deepEqual(coreTasks(c), ['01', '02', 'mock-a', 'mock-b']);
+  assert.deepEqual(allTasks(c).map(t => `${t.id}${t.twin ? '*' : ''}`), ['01', '03*', '02', 'mock-a', 'mock-b']);
+  assert.deepEqual(c.mocks[1], { id: 'mock-b', title: 'Mock exam B', kind: 'questions', drills: [], form: 'B', minutes: null, questions: 5 });
+  assert.deepEqual(c.sourcesAllow, ['docs.claude.com', 'json-schema.org', 'gnu.org']);
   assert.deepEqual([...c.tasks.keys()], ['1.1', '1.2', '2.1']);
   assert.equal(c.tasks.get('2.1').domain, 'd2');
-  assert.deepEqual(c.mocks[0], { id: 'mock-a', title: 'Mock exam A', kind: 'drills', drills: ['01', '02'], form: null, minutes: 20 });
+  assert.deepEqual(c.mocks[0], { id: 'mock-a', title: 'Mock exam A', kind: 'drills', drills: ['01', '02'], form: null, minutes: 20, questions: null });
   assert.equal(c.app.port, 4299);
   assert.deepEqual(c.environments, ['host']);
 });
@@ -32,8 +34,10 @@ test('a broken manifest names the field instead of silently changing the course'
     [demoYaml.replace('"2.1": Write', '"1.1": Write'), /task 1\.1 is listed twice/],
     [demoYaml.replace('core: ["02"]', 'core: ["01"]'), /"01" is listed twice/],
     [demoYaml.replace('twins: ["03"]', 'twins: [mock-a]'), /"mock-a" is listed twice|only drills can be twins/],
-    [demoYaml.replace('core: [mock-a]', 'core: [mock-b]'), /"mock-b" is neither a drill id/],
-    [demoYaml.replace('core: [mock-a]', 'core: []'), /mocks: mock-a is not in any module/],
+    [demoYaml.replace('core: [mock-a, mock-b]', 'core: [mock-c, mock-b]'), /"mock-c" is neither a drill id/],
+    [demoYaml.replace('core: [mock-a, mock-b]', 'core: [mock-b]'), /mocks: mock-a is not in any module/],
+    [demoYaml.replace('questions: 5', 'questions: many'), /mocks\[1\]\.questions/],
+    [demoYaml.replace('kind: questions', 'kind: questions\n    drills: ["01"]'), /a questions mock draws questions, not drills/],
     [demoYaml.replace('docs: ["10"]', 'docs: ["1"]'), /two-digit lesson prefix/],
     [demoYaml.replace('raw: 0.72', 'raw: 72'), /exam\.passing\.raw/],
     [demoYaml.replace('kind: drills', 'kind: quiz'), /kind: drills or questions/],

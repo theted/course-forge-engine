@@ -1,0 +1,186 @@
+// Question practice, shared by the browser and bin/course: spaced review (Leitner boxes) computed from
+// an append-only log of answers, readiness per exam domain, and mock exam scoring. No imports and no
+// I/O: callers bring the events and questions.
+//
+// An event is one answer: {eid, qid, qhash, ts, correct, mode}. eid is unique, so logs from several
+// places (this browser, another phone, the terminal) merge without double counting. qhash is the
+// question's wording when it was answered: after an edit the old answers no longer count.
+
+const DAY = 86_400_000;
+/** Days until a question in box 0..4 is due again. A new question is box 0, due now. */
+export const GAPS = [0, 1, 3, 7, 16];
+const MODES = new Set(['practice', 'mock']);
+
+export function validEvent(e) {
+  return Boolean(e) && typeof e === 'object' && typeof e.eid === 'string' && e.eid.length >= 8 && e.eid.length <= 64
+    && typeof e.qid === 'string' && typeof e.qhash === 'string' && typeof e.correct === 'boolean'
+    && typeof e.ts === 'string' && !Number.isNaN(Date.parse(e.ts)) && MODES.has(e.mode);
+}
+
+/** Merges logs by eid, oldest first; malformed entries are dropped. */
+export function mergeEvents(...lists) {
+  const byId = new Map();
+  for (const list of lists) for (const e of Array.isArray(list) ? list : []) if (validEvent(e) && !byId.has(e.eid)) byId.set(e.eid, e);
+  return [...byId.values()].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts) || (a.eid < b.eid ? -1 : 1));
+}
+
+export function newEvent(q, correct, mode = 'practice', now = new Date()) {
+  return { eid: globalThis.crypto.randomUUID(), qid: q.id, qhash: q.hash, ts: now.toISOString(), correct, mode };
+}
+
+/**
+ * Box, due time and tallies per question. A correct answer moves a due question up one box; a
+ * correct answer before it is due changes nothing (reviewing early proves less); a miss always
+ * sends it back to box 1, due tomorrow. Questions never answered are box 0, due now.
+ */
+export function reviewState(events, questions) {
+  const states = new Map();
+  for (const q of questions) states.set(q.id, { box: 0, due: 0, last: null, seen: 0, right: 0, lastCorrect: null });
+  const hashes = new Map([...questions].map(q => [q.id, q.hash]));
+  for (const e of events) {
+    const s = states.get(e.qid);
+    if (!s || hashes.get(e.qid) !== e.qhash) continue;
+    const at = Date.parse(e.ts);
+    s.seen++;
+    if (e.correct) s.right++;
+    s.lastCorrect = e.correct;
+    if (!e.correct) {
+      s.box = 1;
+      s.due = at + GAPS[1] * DAY;
+    } else if (at >= s.due) {
+      s.box = Math.min(s.box + 1, GAPS.length - 1);
+      s.due = at + GAPS[s.box] * DAY;
+    }
+    s.last = at;
+  }
+  return states;
+}
+
+export const isDue = (state, now = Date.now()) => state.due <= now;
+
+/**
+ * The questions review draws from: the practice pool, plus mock-pool questions once a mock has shown
+ * them. Until then they stay held out, so a first mock attempt meets them cold.
+ */
+export const reviewPool = (questions, states) => [...questions].filter(q => q.pool === 'practice' || states.get(q.id)?.seen > 0);
+
+/** Whether the chosen option ids are exactly the correct ones. */
+export function isCorrect(q, chosen) {
+  const right = q.options.filter(o => o.correct).map(o => o.id).sort();
+  const picked = [...new Set(chosen)].sort();
+  return right.length === picked.length && right.every((id, i) => id === picked[i]);
+}
+
+/**
+ * Readiness per domain from the last answer to each question: how much of the domain has been seen
+ * and how much of that was right. `recommend` is the domain where practice gains the most: the
+ * largest weight × what is not yet known.
+ */
+export function readiness(domains, questions, states) {
+  const rows = domains.map(d => {
+    const qs = [...questions].filter(q => q.domain === d.id);
+    const seen = qs.filter(q => states.get(q.id)?.seen);
+    const right = seen.filter(q => states.get(q.id).lastCorrect).length;
+    const accuracy = seen.length ? right / seen.length : 0;
+    const coverage = qs.length ? seen.length / qs.length : 0;
+    return { id: d.id, name: d.name, weight: d.weight, total: qs.length, seen: seen.length, right, accuracy, gap: d.weight * (1 - accuracy * coverage) };
+  });
+  const candidates = rows.filter(r => r.total);
+  const recommend = candidates.length ? candidates.reduce((a, b) => (b.gap > a.gap ? b : a)).id : null;
+  return { rows, recommend };
+}
+
+/** The exam's scaled score for a raw share, through its passing mark: an estimate, not the vendor's formula. */
+export function scaledScore(exam, raw) {
+  const { score, scale } = exam.passing;
+  if (!score || !scale) return null;
+  const [low, high] = scale;
+  const pass = exam.passing.raw;
+  const value = raw <= pass ? low + (score - low) * (raw / pass) : score + (high - score) * ((raw - pass) / (1 - pass));
+  return Math.round(value);
+}
+
+/**
+ * Scores a mock attempt. `items` are the form's questions (with options, domain, task, and an
+ * optional lesson URL); `answers` maps a question id to the chosen option ids.
+ */
+export function scoreForm({ exam, domains, tasks }, items, answers) {
+  const byDomain = new Map(domains.map(d => [d.id, { id: d.id, name: d.name, weight: d.weight, correct: 0, total: 0 }]));
+  const byTask = new Map();
+  const missed = [];
+  let correct = 0;
+  for (const q of items) {
+    const ok = isCorrect(q, answers[q.id] ?? []);
+    if (ok) correct++;
+    else missed.push(q.id);
+    const d = byDomain.get(q.domain);
+    if (d) {
+      d.total++;
+      if (ok) d.correct++;
+    }
+    const t = byTask.get(q.task) ?? { task: q.task, text: tasks[q.task] ?? '', correct: 0, total: 0, lessons: [] };
+    t.total++;
+    if (ok) t.correct++;
+    else if (q.lessonUrl && !t.lessons.some(l => l.url === q.lessonUrl)) t.lessons.push({ url: q.lessonUrl, label: q.lessonLabel ?? q.lessonUrl });
+    byTask.set(q.task, t);
+  }
+  const raw = items.length ? correct / items.length : 0;
+  const weakest = [...byTask.values()]
+    .filter(t => t.correct < t.total)
+    .sort((a, b) => a.correct / a.total - b.correct / b.total || (b.total - b.correct) - (a.total - a.correct) || (a.task < b.task ? -1 : 1));
+  return {
+    total: items.length, correct, raw, passed: raw >= exam.passing.raw, scaled: scaledScore(exam, raw),
+    domains: [...byDomain.values()].filter(d => d.total), weakest, missed,
+  };
+}
+
+/** A repeatable random sequence from a text seed (FNV-1a into mulberry32). */
+export function seeded(seed) {
+  let h = 0x811c9dc5;
+  for (const ch of String(seed)) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  let a = h;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function shuffle(list, random = Math.random) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/**
+ * A practice set: due questions first (most overdue first), then new ones, interleaved across
+ * domains so one topic never fills a session. `filter` narrows by domain or task.
+ */
+export function practiceSet(questions, states, { count = 10, now = Date.now(), dueOnly = false, filter = () => true, random = Math.random } = {}) {
+  const pool = [...questions].filter(filter);
+  const due = pool.filter(q => isDue(states.get(q.id), now));
+  const ranked = shuffle(due, random).sort((a, b) => {
+    const sa = states.get(a.id), sb = states.get(b.id);
+    // Answered-and-due before never-seen; then the longest overdue.
+    return (sb.seen > 0) - (sa.seen > 0) || sa.due - sb.due;
+  });
+  const chosen = dueOnly ? ranked : ranked.length >= count ? ranked : [...ranked, ...shuffle(pool.filter(q => !due.includes(q)), random)];
+  // Interleave: take round-robin from each domain's queue, keeping each queue's order.
+  const queues = new Map();
+  for (const q of chosen) {
+    if (!queues.has(q.domain)) queues.set(q.domain, []);
+    queues.get(q.domain).push(q);
+  }
+  const out = [];
+  while (out.length < Math.min(count, chosen.length) && [...queues.values()].some(q => q.length))
+    for (const queue of queues.values()) if (queue.length && out.length < count) out.push(queue.shift());
+  return out;
+}

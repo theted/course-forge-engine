@@ -148,7 +148,7 @@ test('the CLI sets up without overwriting, resets on request, and grades everyth
   assert.equal(all.code, 1);
   assert.match(all.stdout, /Drill 01 - Define a forecast tool[\s\S]*Drill 02 - Write a script/);
   assert.equal(cli(root, ['check', '42'], env).code, 2);
-  assert.equal(cli(root, ['quiz'], env).code, 2);
+  assert.match(cli(root, ['mock', 'mock-a'], env).stderr, /mock-a is graded from your drills: bin\/course check mock-a/);
   assert.match(cli(root, ['help']).stdout, /check ID\.\.\. \| all/);
   assert.ok(ENGINE.endsWith('/engine/'));
 });

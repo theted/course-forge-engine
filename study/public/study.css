@@ -2758,3 +2758,305 @@ a {
 .solution-file:first-child {
   margin-top: 0;
 }
+
+/* Question practice and mock exams. A missed answer is marked in red, with an icon and words too. */
+:root {
+  --miss: #ff9e96;
+  --miss-tint: #3a1d1b;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --miss: #a8261e;
+    --miss-tint: #f8e1de;
+  }
+}
+.practice-page .lede,
+.mock-page .lede {
+  max-width: var(--measure);
+  color: var(--ink-2);
+}
+.practice,
+.mock {
+  display: grid;
+  gap: 2rem;
+  max-width: var(--measure);
+  margin-top: 1.5rem;
+}
+.practice section h2,
+.mock-report h3 {
+  font-size: 1.15rem;
+  margin: 0 0 0.6rem;
+}
+.ready-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0.6rem 0;
+  display: grid;
+  gap: 0.8rem;
+}
+.ready-row {
+  display: grid;
+  gap: 0.25rem;
+}
+.ready-bar {
+  display: block;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  overflow: hidden;
+}
+.ready-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--pass);
+}
+.ready-text,
+.q-meta,
+.io-help,
+.mock-last {
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.setup-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 1.4rem;
+  align-items: end;
+  margin-bottom: 1rem;
+}
+.setup-fields label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.93rem;
+  /* A select is as wide as its longest option (a whole task statement): let it shrink instead. */
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.setup-fields label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.setup-fields select {
+  font: inherit;
+  width: 100%;
+  max-width: 100%;
+  padding: 0.35rem 0.5rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 5px;
+}
+.quiz-card {
+  padding: 1.2rem 1.3rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.quiz-card:focus {
+  outline: none;
+}
+.quiz-card:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.q-meta {
+  margin: 0 0 0.6rem;
+}
+.stem {
+  font-size: 1.05rem;
+}
+.stem > :first-child {
+  margin-top: 0;
+}
+.scenario {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid var(--accent);
+  background: var(--accent-tint);
+  border-radius: 0 5px 5px 0;
+}
+.scenario summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.scenario-body > :last-child {
+  margin-bottom: 0.2rem;
+}
+.options {
+  border: 0;
+  padding: 0;
+  margin: 1rem 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.options legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.7rem;
+  align-items: start;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.option:has(input:checked) {
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 1px var(--link);
+}
+.option:has(input:disabled) {
+  cursor: default;
+}
+.option input {
+  margin: 0.3rem 0 0;
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: var(--link);
+}
+.option .why {
+  grid-column: 2;
+  margin-top: 0.4rem;
+  font-size: 0.93rem;
+  color: var(--ink-2);
+}
+.option.is-correct {
+  border-color: var(--pass);
+  background: var(--pass-tint);
+  box-shadow: inset 4px 0 0 var(--pass);
+}
+.option.is-correct .why strong {
+  color: var(--pass-text);
+}
+.option.is-wrong {
+  border-color: var(--miss);
+  background: var(--miss-tint);
+  box-shadow: inset 4px 0 0 var(--miss);
+}
+.option.is-wrong .why strong {
+  color: var(--miss);
+}
+.option.is-other {
+  opacity: 0.85;
+}
+.verdict {
+  font-weight: 700;
+  margin: 0.4rem 0;
+}
+.verdict.ok {
+  color: var(--pass-text);
+}
+.verdict.miss {
+  color: var(--miss);
+}
+.explain {
+  font-size: 0.93rem;
+}
+.explain p {
+  margin: 0.35rem 0;
+}
+.explain q {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--ink-2);
+  font-style: italic;
+}
+.file-pick {
+  cursor: pointer;
+}
+.mock-rules {
+  padding-left: 1.2rem;
+}
+.mock-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+.mock-bar p {
+  margin: 0;
+}
+.mock-clock {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.mock-clock.low {
+  color: var(--miss);
+  font-weight: 700;
+}
+.mock-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+.mock-grid .qcell {
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+  padding: 0.2rem;
+  font: 600 0.9rem/1 var(--mono);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 5px;
+}
+.mock-grid .qcell.answered {
+  background: var(--pass-tint);
+  border-color: var(--pass);
+}
+.mock-grid .qcell.flagged {
+  box-shadow: inset 0 -4px 0 var(--accent);
+}
+.mock-grid .qcell.current {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+.mock-moves {
+  flex-wrap: wrap;
+}
+.mock-confirm {
+  color: var(--accent);
+  font-weight: 600;
+}
+.domain-table {
+  border-collapse: collapse;
+  margin: 1rem 0;
+  min-width: min(100%, 28rem);
+}
+.domain-table :is(th, td) {
+  text-align: left;
+  padding: 0.4rem 0.8rem 0.4rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.weakest {
+  padding-left: 1.2rem;
+}
+.missed-q {
+  margin: 0.5rem 0;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 0.5rem 0.8rem;
+}
+.missed-q summary {
+  cursor: pointer;
+}
+.mock-report:focus {
+  outline: none;
+}
+@media (max-width: 40rem) {
+  .quiz-card {
+    padding: 1rem 0.9rem;
+  }
+  .mock-moves button {
+    flex: 1 1 40%;
+  }
+}

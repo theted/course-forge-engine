@@ -23,7 +23,7 @@ test('snapshot agrees with the CLI for partials, twins and mock exams', async t 
       '03': { status: 'pass', date: '2026-11-30', env: 'host' },
       'mock-a': { status: 'pass', date: '2026-12-01', env: 'host' },
     },
-    done: 2, total: 3, next: '02',
+    done: 2, total: 4, next: '02',
   });
   const status = cli(dir, ['progress'], { COURSE_PROGRESS: file }).stdout;
   assert.ok(status.includes(`${snapshot.done} of ${snapshot.total} core drills and mock exams passed`));
@@ -119,10 +119,16 @@ test('the last mock is a core step; once recorded, partials and missing twins do
   assert.match(cli(dir, ['progress', 'mark', 'mock-a'], { COURSE_PROGRESS: file }).stdout, /Recorded mock-a as passed/);
   snapshot = progressSnapshot(c, await readProgress(file));
   assert.equal(snapshot.records['mock-a'].status, 'pass');
-  assert.equal(snapshot.done, 2);
+  // A questions mock is next: taken in the study app or with bin/course mock.
+  assert.equal(snapshot.next, 'mock-b');
+  assert.match(cli(dir, ['progress', 'next'], { COURSE_PROGRESS: file }).stdout, /Take it: +in the study app \(bin\/course study\), or bin\/course mock mock-b/);
+  assert.match(cli(dir, ['progress', 'mark', 'mock-b'], { COURSE_PROGRESS: file }).stdout, /Recorded mock-b as passed/);
+  snapshot = progressSnapshot(c, await readProgress(file));
+  assert.equal(snapshot.done, 3);
   assert.equal(snapshot.next, null);
   assert.match(cli(dir, ['progress', 'next'], { COURSE_PROGRESS: file }).stdout, /^Every core task has a record/);
   assert.match(cli(dir, ['progress', 'unmark', '1'], { COURSE_PROGRESS: file }).stdout, /Removed the record for 01/);
   assert.equal(cli(dir, ['progress', 'mark', '42'], { COURSE_PROGRESS: file }).code, 2);
-  assert.equal(cli(dir, ['progress', 'raw'], { COURSE_PROGRESS: file }).stdout, '02\tpass\t2026-03-01\nmock-a\tpass\t' + new Date().toISOString().slice(0, 10) + '\thost\n');
+  const today = new Date().toISOString().slice(0, 10);
+  assert.equal(cli(dir, ['progress', 'raw'], { COURSE_PROGRESS: file }).stdout, `02\tpass\t2026-03-01\nmock-a\tpass\t${today}\thost\nmock-b\tpass\t${today}\thost\n`);
 });

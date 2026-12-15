@@ -451,7 +451,8 @@ function runs() {
           unmark: `The record for ${what.toLowerCase()} is removed.`,
         }[action],
       }[status] ?? "";
-    if (result.plate !== undefined) {
+    // A page without a status plate (a mock exam's own page) still records; there is just no plate to repaint.
+    if (result.plate !== undefined && byId("plate")) {
       byId("plate").outerHTML = result.plate;
       paintTimerButtons();
     }

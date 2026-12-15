@@ -28,11 +28,11 @@ export async function demoCourse(t, { commit = false } = {}) {
   return dir;
 }
 
-/** Runs the CLI in a course. Returns {code, stdout, stderr}. */
-export function cli(dir, args, env = {}) {
+/** Runs the CLI in a course, with `input` on stdin. Returns {code, stdout, stderr}. */
+export function cli(dir, args, env = {}, input = '') {
   try {
     const stdout = execFileSync(process.execPath, [CLI, ...args], {
-      cwd: dir, env: { ...process.env, COURSE_COLOR: '0', ...env }, encoding: 'utf8', stdio: 'pipe',
+      cwd: dir, env: { ...process.env, COURSE_COLOR: '0', ...env }, encoding: 'utf8', stdio: 'pipe', input,
     });
     return { code: 0, stdout, stderr: '' };
   } catch (e) {

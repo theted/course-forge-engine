@@ -221,13 +221,15 @@ function finder(course, view) {
 export function layout(
   title,
   body,
-  { csrf = "", source = "", page = "", course = null, view = null, here = null, home = false, extras = false, environment = "all" } = {},
+  { csrf = "", source = "", page = "", course = null, view = null, here = null, home = false, extras = false, environment = "all", scripts = [] } = {},
 ) {
   const toggle = `<button type="button" class="extras-toggle" role="switch" aria-checked="${extras}" data-extras title="Show material beyond the exam objectives"><span class="switch" aria-hidden="true"></span>Extras</button>`;
   const env = course?.app.osSwitch
     ? `<label class="env-control" data-env-control hidden>Environment <select data-env-choice aria-label="Instructions for environment"><option value="mac">Mac</option><option value="windows">Windows / WSL</option><option value="linux">Linux</option><option value="all">All</option></select><span data-env-status role="status"></span></label>`
     : "";
-  const links = course ? course.navLinks.map(({ path, label, section }) => anchor(path, label, section)).join("") : "";
+  const links = course
+    ? (course.practice ? `<a href="/practice">Practice</a>` : "") + course.navLinks.map(({ path, label, section }) => anchor(path, label, section)).join("")
+    : "";
   const code = course?.exam.code ?? "Course";
   const chrome = course
     ? `${home ? "" : ministrip(course, view, here)}<nav class="tools" aria-label="Study tools">${env}${toggle}<button type="button" class="secondary rail-toggle" data-rail-toggle hidden aria-pressed="true" aria-controls="side-menu" aria-label="Side menu" title="Show or hide the side menu"><svg class="rail-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><rect class="rail-glyph-fill" x="3.75" y="4.75" width="4.5" height="14.5" rx="1.6"/></svg></button><button type="button" class="find-open" data-find hidden aria-haspopup="dialog" aria-controls="finder">Find <kbd>/</kbd></button><a href="/start">Start here</a>${links}</nav>`
@@ -238,7 +240,7 @@ export function layout(
 <title>${escape(title)} · ${escape(code)} study guide</title>
 <link rel="preload" href="/assets/fonts/next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/study.css">
-<script type="module" src="/assets/study.js"></script></head><body data-page="${escape(page)}" data-ns="${escape(course?.slug ?? "course")}" data-env-default="${escape(environment)}"${home ? ' class="home"' : ""}>
+<script type="module" src="/assets/study.js"></script>${scripts.map((s) => `<script type="module" src="${escape(s)}"></script>`).join("")}</head><body data-page="${escape(page)}" data-ns="${escape(course?.slug ?? "course")}" data-env-default="${escape(environment)}"${home ? ' class="home"' : ""}>
 <a class="skip" href="#content">Skip to content</a>
 <header class="site"><div class="bar"><a class="brand" href="/"><span class="brand-code">${escape(code)}</span> <span class="brand-name">study guide</span></a>${chrome}</div></header>
 <main id="content">${body}</main>
@@ -382,7 +384,7 @@ function nextUp(course, view, opts) {
     <a class="button" href="${escape(taskHref(course, id))}">Open ${isMock(id) ? escape(lowerFirst(taskName(course, id))) : `drill ${escape(id)}`}</a></section>`;
 }
 
-export function dashboard(course, view, { can = () => false } = {}) {
+export function dashboard(course, view, { can = () => false, practice = "" } = {}) {
   const { snap, issue, source } = view;
   const core = new Set(course.modules.flatMap((m) => m.core));
   const all = course.modules.flatMap(moduleTasks);
@@ -400,6 +402,7 @@ export function dashboard(course, view, { can = () => false } = {}) {
     ${snap ? strip(course, view) + legend : ""}</section>`;
   const tools = course.tools.map(({ path, label, section }) => [path, label, section]);
   const side = `<div class="side">
+    ${practice}
     <section class="resume" id="resume-card" hidden aria-labelledby="resume-title"><h2 id="resume-title">Pick up where you left off</h2><p><a id="resume" href="/"></a></p></section>
     ${
       partials.length
@@ -445,6 +448,10 @@ const runButton = (action, id, label, primary) =>
 function runOptions(id, { can }) {
   return { check: can("check", id), setup: can("setup", id), record: can("mark", id) };
 }
+
+// A mock drawn from the question bank is taken on its own page, which keeps its own time.
+const questionsMock = (course, id) => isMock(id) && course.mock(id)?.kind === "questions";
+const takeMock = (course, id) => `<a class="button" href="/mock/${escape(id)}">Take ${escape(taskWord(course, id))}</a>`;
 
 const timerButton = (course, id, minutes) =>
   minutes
@@ -513,7 +520,7 @@ export function statusPlate(course, view, id, { can = () => false, minutes = nul
   return `<section class="plate ${st}${next ? " next" : ""}" id="plate" data-plate="${escape(id)}" aria-labelledby="plate-title"><span class="plate-mark">${mark(st + (next ? " next" : ""))}</span>
     <div class="plate-body"><h2 id="plate-title" class="plate-title">${title}</h2><p class="plate-text">${text}</p>
     ${twin ? `<p class="plate-note">Optional twin: it doesn't count toward the ${view.snap?.total ?? "core"} core tasks or change your next step.</p>` : ""}${
-      st === "unknown" ? "" : runRow(course, id, st, opts, { extra: timerButton(course, id, minutes) })
+      st === "unknown" ? "" : runRow(course, id, st, opts, { extra: questionsMock(course, id) ? takeMock(course, id) : timerButton(course, id, minutes) })
     }${elsewhere}${onward}</div>${st === "pass" ? '<span class="stamp" aria-hidden="true">Passed</span>' : ""}</section>`;
 }
 
@@ -591,7 +598,7 @@ export function reader(course, page, rendered, view, { can = () => false, minute
     ? `<p class="read-chip" data-read-chip="${escape(lessonPath)}" hidden>${mark("round read")}You marked this lesson as read</p>`
     : "";
   // One output panel per drill page; the client moves it next to whichever button ran.
-  const console_ = id && opts.check
+  const console_ = id && (opts.check || opts.record)
     ? `<section class="console" id="console" hidden aria-labelledby="console-title">
     <div class="console-head"><h2 id="console-title" class="console-title">Output</h2><span class="console-state" id="console-state"></span><button type="button" class="quiet" data-console-close>Hide</button></div>
     <pre class="log" id="log" tabindex="0"></pre><p class="console-verdict" id="verdict" role="status"></p></section>`

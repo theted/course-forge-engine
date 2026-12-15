@@ -6,6 +6,7 @@ import { audit } from './lib/audit.mjs';
 import { allTasks, CourseError, DRILL_ID, loadCourse, MOCK_ID } from './lib/course.mjs';
 import { copyStart, gradeTask, runScript, workDir } from './lib/harness.mjs';
 import { mergeRecords, progressFile, progressSnapshot, readProgress, recordProgress, removeProgress } from './lib/progress.mjs';
+import { mockCommand, quizCommand, reviewsCommand } from './lib/quiz.mjs';
 import { selftest } from './lib/selftest.mjs';
 
 const HELP = `Usage: bin/course <command> [arguments]
@@ -18,15 +19,21 @@ Learning
   setup ID [--force]     copy the drill's starting files into work/ID (never overwrites without --force)
   check ID... | all      grade drills (or a drills mock) and record passes
   reset ID --yes         delete work/ID and start the drill over (your progress record stays)
+  quiz [DOMAIN|TASK]     practice questions: due ones first, mixed across domains
+       [--due] [--n N]   only what is due; how many (default 10)
+  mock ID                a timed mock exam from the held-out questions; a pass is recorded
+  reviews [status]       answers so far, what is due, and readiness per exam domain
+  reviews export [FILE]  your answers as JSON      reviews import FILE   merge answers from the study app
   study [--port N]       open the study guide in your browser (local app)
   study --readonly --host NAME [--bind ADDR]   the public read-only copy
 
 Authoring
   selftest [ID...]       fresh state must fail, reference solution must pass, each mutant must fail
            [--live-aws] [--live-claude] [--host] [--verbose] [--keep]
-  audit                  structure, exam-task coverage and links
+  audit                  structure, exam-task coverage, question lint, mock forms and links
 
-Environment: COURSE_PROGRESS (record file), COURSE_ENV (where results are earned), CHECK_DEBUG=1.`;
+Environment: COURSE_PROGRESS (record file), COURSE_REVIEWS (answer log), COURSE_ENV (where results
+are earned), CHECK_DEBUG=1.`;
 
 const exists = path => access(path).then(() => true, () => false);
 // `bin/course progress | head` closes the pipe early: that's not an error.
@@ -201,10 +208,11 @@ async function auditCommand(course) {
     catalog = await createCatalog(course.root, course);
   }
   const { errors, warnings, matrix } = await audit(course, { catalog });
-  console.log(`Coverage of the ${matrix.length} exam task statements (lessons / drills / questions):`);
+  console.log(`Coverage of the ${matrix.length} exam task statements (lessons / drills / practice questions / mock questions):`);
   for (const row of matrix) {
     const ok = row.lessons.length && (row.drills.length || row.questions);
-    console.log(`  ${ok ? '✓' : '✗'} ${row.task.padEnd(5)} ${String(row.lessons.length).padStart(2)} / ${String(row.drills.length).padStart(2)} / ${String(row.questions).padStart(3)}   ${row.text.slice(0, 70)}`);
+    const n = (v, w) => String(v).padStart(w);
+    console.log(`  ${ok ? '✓' : '✗'} ${row.task.padEnd(5)} ${n(row.lessons.length, 2)} / ${n(row.drills.length, 2)} / ${n(row.questions, 3)} / ${n(row.mock, 3)}   ${row.text.slice(0, 64)}`);
   }
   for (const w of warnings) console.log(`warning: ${w}`);
   for (const e of errors) console.log(`error: ${e}`);
@@ -249,10 +257,9 @@ async function main(argv) {
     case 'selftest': return selftestCommand(course, args);
     case 'audit': return auditCommand(course);
     case 'study': return study(course, args);
-    case 'quiz':
-    case 'mock':
-      console.log('Question practice and question mocks are not built yet: use the drills for now.');
-      return 2;
+    case 'quiz': return quizCommand(course, args);
+    case 'mock': return mockCommand(course, args);
+    case 'reviews': return reviewsCommand(course, args);
     default:
       console.error(`unknown command: ${cmd}\n\n${HELP}`);
       return 2;
