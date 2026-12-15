@@ -3,7 +3,6 @@
 import { access, readdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { audit } from './lib/audit.mjs';
-import { verifyReport } from './lib/engine-files.mjs';
 import { allTasks, CourseError, DRILL_ID, loadCourse, MOCK_ID } from './lib/course.mjs';
 import { copyStart, gradeTask, runScript, workDir } from './lib/harness.mjs';
 import { mergeRecords, progressFile, progressSnapshot, readProgress, recordProgress, removeProgress } from './lib/progress.mjs';
@@ -32,7 +31,6 @@ Authoring
   selftest [ID...]       fresh state must fail, reference solution must pass, each mutant must fail
            [--live-aws] [--live-claude] [--host] [--verbose] [--keep]
   audit                  structure, exam-task coverage, question lint, mock forms and links
-  verify-engine          check that engine/ matches its MANIFEST.sha256 (edit the engine in the forge)
 
 Environment: COURSE_PROGRESS (record file), COURSE_REVIEWS (answer log), COURSE_ENV (where results
 are earned), CHECK_DEBUG=1.`;
@@ -225,13 +223,6 @@ async function auditCommand(course) {
   return errors.length ? 1 : 0;
 }
 
-// Also engine/bin/verify-engine.mjs, which needs nothing installed and runs even if the engine is broken.
-async function verifyEngineCommand(course) {
-  const { code, lines } = await verifyReport(join(course.root, 'engine'));
-  for (const line of lines) console.log(line);
-  return code;
-}
-
 async function study(course, args) {
   const { startStudy } = await import('./study/server.mjs');
   const opt = name => {
@@ -268,7 +259,6 @@ async function main(argv) {
     case 'reset': return reset(course, args);
     case 'selftest': return selftestCommand(course, args);
     case 'audit': return auditCommand(course);
-    case 'verify-engine': return verifyEngineCommand(course);
     case 'study': return study(course, args);
     case 'quiz': return quizCommand(course, args);
     case 'mock': return mockCommand(course, args);

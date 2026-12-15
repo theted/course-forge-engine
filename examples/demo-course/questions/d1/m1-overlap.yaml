@@ -1,0 +1,30 @@
+id: m1-overlap
+domain: d1
+task: "1.1"
+pool: mock
+stem: >-
+  Two tools, `search_orders` and `get_order`, both have the description "Looks up orders". The model
+  often calls the wrong one. What should you change first?
+options:
+  - id: a
+    text: Make each description say what it takes and returns, and when to use the other tool instead.
+    correct: true
+    why: The descriptions are all the model has to tell the tools apart. Saying when to use which removes the overlap.
+  - id: b
+    text: Merge both into one `orders` tool with a mode field that switches between searching and fetching.
+    correct: false
+    why: It can work, but it is a redesign. With clear descriptions two focused tools are fine, so it is not the first fix.
+  - id: c
+    text: Retry the request until the right tool is called.
+    correct: false
+    why: Retrying repeats the same ambiguous choice; it spends tokens and time without telling the model anything new.
+  - id: d
+    text: List `get_order` first in the tools array.
+    correct: false
+    why: Order is not a reliable signal for tool choice, and it would push the model toward get_order for searches too.
+sources:
+  - url: https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+    quote: Provide extremely detailed descriptions. This is by far the most important factor in tool performance.
+lesson: docs/10-tool-design.md#descriptions-say-when-and-when-not
+verified: 2026-12-14
+difficulty: 2

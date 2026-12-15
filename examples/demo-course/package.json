@@ -1,0 +1,9 @@
+{
+  "name": "demo-course",
+  "private": true,
+  "type": "module",
+  "description": "The engine's demo course. A real course pins the engine by tag: \"course-forge-engine\": \"git+https://github.com/theted/course-forge-engine.git#v0.3.0\".",
+  "dependencies": {
+    "course-forge-engine": "file:../.."
+  }
+}

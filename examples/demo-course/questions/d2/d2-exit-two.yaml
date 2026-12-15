@@ -1,0 +1,27 @@
+id: d2-exit-two
+domain: d2
+task: "2.1"
+stem: Which exit code does Bash use, by convention, for wrong usage such as a missing argument?
+options:
+  - id: a
+    text: '0'
+    correct: false
+    why: Zero means success. A script that exits 0 after a usage error tells its caller that everything worked.
+  - id: b
+    text: '1'
+    correct: false
+    why: One is the general failure code. It works, but builtins reserve 2 for incorrect usage, which tells callers more.
+  - id: c
+    text: '127'
+    correct: false
+    why: The shell returns 127 when a command is not found at all, which is a different failure from using a script wrongly.
+  - id: d
+    text: '2'
+    correct: true
+    why: Bash builtins return 2 for incorrect usage, such as invalid options or missing arguments; scripts follow suit.
+sources:
+  - url: https://www.gnu.org/software/bash/manual/bash.html#Exit-Status
+    quote: All builtins return an exit status of 2 to indicate incorrect usage, generally invalid options or missing arguments.
+lesson: docs/20-shell-scripts.md#20-scripts-that-fail-well
+verified: 2026-12-14
+difficulty: 1

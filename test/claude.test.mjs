@@ -73,8 +73,8 @@ test('caps refuse a call before it is sent: per check, per month, and any model 
 // A claude-api drill added to a copy of the demo course: summarise() must return Claude's text.
 const CHECKER = `import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { check, fail } from '../../engine/lib/assert.mjs';
-import { claudeForCheck } from '../../engine/lib/claude.mjs';
+import { check, fail } from 'course-forge-engine/assert';
+import { claudeForCheck } from 'course-forge-engine/claude';
 const claude = await claudeForCheck({ what: 'summarise() answers from Claude' });
 if (!claude) process.exit(0);
 const mod = await import(pathToFileURL(join(process.env.WORK, 'summarise.mjs')).href);

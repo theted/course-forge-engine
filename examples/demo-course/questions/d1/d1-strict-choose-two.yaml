@@ -1,0 +1,33 @@
+id: d1-strict-choose-two
+domain: d1
+task: "1.2"
+type: multi
+select: 2
+stem: Which two changes make an input schema reject more bad input? (Choose two.)
+options:
+  - id: a
+    text: 'Add `"additionalProperties": false`.'
+    correct: true
+    why: Unknown fields are then rejected instead of silently passing through to code that doesn't expect them.
+  - id: b
+    text: 'Add a `"description"` to each property.'
+    correct: false
+    why: Descriptions guide the model, but validation ignores them, so no input that passed before is rejected after.
+  - id: c
+    text: Replace a free-text field with an `enum` of its valid values.
+    correct: true
+    why: An enum rejects every value outside the list, where free text accepted anything of the right type.
+  - id: d
+    text: 'Change `"type": "integer"` to `"type": "number"`.'
+    correct: false
+    why: number accepts everything integer does plus fractions, so the schema becomes looser, not stricter.
+  - id: e
+    text: Move every field into `required`, including optional ones.
+    correct: false
+    why: It rejects valid calls that leave out a truly optional field; stricter is only better when it matches the real rules.
+sources:
+  - url: https://json-schema.org/understanding-json-schema/reference/object
+    quote: By default any additional properties are allowed.
+lesson: docs/10-tool-design.md#strict-input-schemas
+verified: 2026-12-14
+difficulty: 2

@@ -1,0 +1,28 @@
+id: m1-required
+domain: d1
+task: "1.2"
+pool: mock
+stem: A schema lists `city` and `days` under `properties` and nothing else. Which input does it reject?
+options:
+  - id: a
+    text: '`{}`'
+    correct: false
+    why: Properties are optional unless listed in required, so an empty object passes a schema with no required list.
+  - id: b
+    text: '`{"city": 42}`'
+    correct: true
+    why: A property that is present must match its own schema, so a number where city expects a string is rejected.
+  - id: c
+    text: '`{"city": "Oslo"}`'
+    correct: false
+    why: days is not required, so leaving it out passes; only the fields that are present are checked against their types.
+  - id: d
+    text: '`{"city": "Oslo", "extra": true}`'
+    correct: false
+    why: Without additionalProperties false, unknown fields are allowed, so this input passes validation unchanged.
+sources:
+  - url: https://json-schema.org/understanding-json-schema/reference/object
+    quote: By default, the properties defined by the properties keyword are not required.
+lesson: docs/10-tool-design.md#strict-input-schemas
+verified: 2026-12-14
+difficulty: 2

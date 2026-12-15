@@ -140,7 +140,7 @@ export async function startStudy({
   );
   if (missingFonts.length)
     console.warn(
-      "Study fonts are not installed, so the reader uses system fonts. Run: npm --prefix engine ci",
+      "Study fonts are not installed, so the reader uses system fonts. Run: npm ci",
     );
   const source = readOnly ? "this copy of the guide" : "bin/course progress on this machine";
   const environment = detectEnvironment();
@@ -361,7 +361,7 @@ if (
   process.argv[1] &&
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
-  // For containers: `node engine/study/server.mjs` in the course root. COURSE_READONLY=1 runs the
+  // For containers: `node node_modules/course-forge-engine/study/server.mjs` in the course root. COURSE_READONLY=1 runs the
   // public copy: COURSE_HOST is its Host name, COURSE_BIND the address to listen on.
   const readOnly = process.env.COURSE_READONLY === "1";
   const app = await startStudy({

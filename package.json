@@ -1,17 +1,37 @@
 {
   "name": "course-forge-engine",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Course-agnostic study app and drill harness. Copied verbatim into each course repo; edit it in the forge.",
+  "description": "Course-agnostic study app and drill harness for course-forge study courses. Courses install it from GitHub by version tag.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/theted/course-forge-engine.git"
+  },
   "engines": {
     "node": ">=22.12.0"
   },
   "bin": {
     "course": "./cli.mjs"
   },
+  "exports": {
+    "./assert": "./lib/assert.mjs",
+    "./claude": "./lib/claude.mjs",
+    "./cli.mjs": "./cli.mjs",
+    "./lib/*": "./lib/*",
+    "./study/*": "./study/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cli.mjs",
+    "lib/",
+    "study/",
+    "migrations/"
+  ],
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "demo": "bash scripts/demo.sh check",
+    "demo:study": "bash scripts/demo.sh study"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.21.0",

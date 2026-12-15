@@ -30,7 +30,7 @@ test('checkers get the course, the workspace and the drill, and a crash is an er
   await mkdir(work, { recursive: true });
   const file = join(root, 'drills/checks/01.mjs');
   await writeFile(file, [
-    "import { check, work, Skip, readJson, fail } from '../../engine/lib/assert.mjs';",
+    "import { check, work, Skip, readJson, fail } from 'course-forge-engine/assert';",
     "await check('sees its drill', () => process.env.DRILL === '01');",
     "await check('returns false', () => false);",
     "await check('needs a tool', () => { throw new Skip('install it'); });",
@@ -77,7 +77,7 @@ test('selftest proves the demo: fresh fails, the solution passes, every mutant i
 
 test('selftest catches a checker that accepts anything, and a mutant it misses', async t => {
   const root = await demoCourse(t);
-  await writeFile(join(root, 'drills/checks/03.mjs'), "import { check } from '../../engine/lib/assert.mjs';\nawait check('anything goes', () => true);\n");
+  await writeFile(join(root, 'drills/checks/03.mjs'), "import { check } from 'course-forge-engine/assert';\nawait check('anything goes', () => true);\n");
   await writeFile(join(root, 'drills/mutants/01-days-unbounded/expect'), 'a check that does not exist\n');
   const course = await loadCourse(root);
   const lines = [];
@@ -150,5 +150,4 @@ test('the CLI sets up without overwriting, resets on request, and grades everyth
   assert.equal(cli(root, ['check', '42'], env).code, 2);
   assert.match(cli(root, ['mock', 'mock-a'], env).stderr, /mock-a is graded from your drills: bin\/course check mock-a/);
   assert.match(cli(root, ['help']).stdout, /check ID\.\.\. \| all/);
-  assert.ok(ENGINE.endsWith('/engine/'));
 });

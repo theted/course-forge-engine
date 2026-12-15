@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# The course CLI: bin/course help. The engine is a package (npm ci installs it).
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cli="$root/node_modules/course-forge-engine/cli.mjs"
+[ -f "$cli" ] || { echo "The engine isn't installed: run npm ci in $root" >&2; exit 1; }
+exec node "$cli" "$@"

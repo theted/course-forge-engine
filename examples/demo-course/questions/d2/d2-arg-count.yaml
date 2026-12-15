@@ -1,0 +1,27 @@
+id: d2-arg-count
+domain: d2
+task: "2.1"
+stem: Which test is true when a script was given exactly one argument?
+options:
+  - id: a
+    text: '`[ $# -eq 1 ]`'
+    correct: true
+    why: $# expands to the number of positional parameters, so this compares the argument count with one.
+  - id: b
+    text: '`[ -n "$1" ]`'
+    correct: false
+    why: This only checks that the first argument is not empty. It is also true when two or more arguments were given.
+  - id: c
+    text: '`[ $? -eq 1 ]`'
+    correct: false
+    why: $? is the exit status of the last command, not the number of arguments, so it says nothing about the call.
+  - id: d
+    text: '`[ $0 = 1 ]`'
+    correct: false
+    why: $0 is the name the script was run as. Comparing it with 1 is never true for a script named greet.sh.
+sources:
+  - url: https://www.gnu.org/software/bash/manual/bash.html#Special-Parameters
+    quote: Expands to the number of positional parameters in decimal.
+lesson: docs/20-shell-scripts.md#20-scripts-that-fail-well
+verified: 2026-12-14
+difficulty: 1

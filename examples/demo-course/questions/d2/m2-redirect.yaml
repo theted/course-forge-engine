@@ -1,0 +1,28 @@
+id: m2-redirect
+domain: d2
+task: "2.1"
+pool: mock
+stem: Which command sends the text "usage" to stderr?
+options:
+  - id: a
+    text: '`echo usage 2>&1`'
+    correct: false
+    why: This sends echo's stderr to stdout. echo writes to stdout, so the text stays on stdout.
+  - id: b
+    text: '`echo usage >&2`'
+    correct: true
+    why: The redirection points echo's stdout at file descriptor 2, which is stderr, so the text goes there.
+  - id: c
+    text: '`echo usage > 2`'
+    correct: false
+    why: Without the ampersand, 2 is a file name, so this writes the text to a file called 2 in the current folder.
+  - id: d
+    text: '`echo usage | stderr`'
+    correct: false
+    why: This pipes into a command named stderr, which does not exist, so the shell reports command not found.
+sources:
+  - url: https://www.gnu.org/software/bash/manual/bash.html#Redirections
+    quote: The redirection operator [n]>&word is used similarly to duplicate output file descriptors.
+lesson: docs/20-shell-scripts.md#20-scripts-that-fail-well
+verified: 2026-12-14
+difficulty: 1

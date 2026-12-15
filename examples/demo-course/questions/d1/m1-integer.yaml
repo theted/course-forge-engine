@@ -1,0 +1,28 @@
+id: m1-integer
+domain: d1
+task: "1.2"
+pool: mock
+stem: 'Which value does `{"type": "integer"}` reject?'
+options:
+  - id: a
+    text: '`3`'
+    correct: false
+    why: Three is a whole number, which is exactly what the integer type accepts, so validation passes.
+  - id: b
+    text: '`3.0`'
+    correct: false
+    why: JSON Schema treats a number with a zero fractional part as an integer, so 3.0 passes as well.
+  - id: c
+    text: '`3.5`'
+    correct: true
+    why: A number with a non-zero fractional part is not an integer, so the integer type rejects it.
+  - id: d
+    text: '`-3`'
+    correct: false
+    why: Negative whole numbers are integers too. Only a minimum keyword would rule them out.
+sources:
+  - url: https://json-schema.org/understanding-json-schema/reference/numeric
+    quote: The integer type is used for integral numbers.
+lesson: docs/10-tool-design.md#strict-input-schemas
+verified: 2026-12-14
+difficulty: 3

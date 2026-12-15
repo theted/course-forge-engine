@@ -1,0 +1,75 @@
+# The course manifest: the one source of truth for bin/course, the study app and CI.
+# This demo course is the engine's own test fixture: one drill of each checker language, a twin,
+# a mock built from drills, and a module beyond the exam. It is not a real exam.
+engine: 1
+slug: demo
+title: Demo course
+exam:
+  name: Demo Certified Tool Builder
+  code: DEMO-01
+  guide:
+    url: https://example.org/demo-exam-guide
+    version: "1.0"
+    retrieved: 2026-12-14
+  questions: 20
+  minutes: 30
+  options: 4
+  passing:
+    raw: 0.72
+    score: 720
+    scale: [100, 1000]
+
+domains:
+  - id: d1
+    name: Tool design
+    weight: 60
+    tasks:
+      "1.1": Write tool definitions whose descriptions say when to use each tool, and when not to
+      "1.2": Constrain tool input with a strict JSON Schema
+  - id: d2
+    name: Shell automation
+    weight: 40
+    tasks:
+      "2.1": Write a shell script that validates its arguments and reports errors on stderr
+
+# In learning order. core: drills and mocks that count; twins: optional second attempts.
+modules:
+  - id: 1
+    title: Design tools
+    docs: ["10"]
+    core: ["01"]
+    twins: ["03"]
+    icon: plug
+  - id: 2
+    title: Automate with the shell
+    docs: ["20"]
+    core: ["02"]
+    icon: gear
+  - id: 8
+    title: Exam prep
+    docs: ["80", "81"]
+    core: [mock-a, mock-b]
+    icon: stopwatch
+  - id: 9
+    title: Beyond the exam
+    docs: ["90"]
+    extra: true
+    icon: cloud
+
+mocks:
+  - id: mock-a
+    title: Mock exam A
+    kind: drills
+    drills: ["01", "02"]
+    minutes: 20
+  - id: mock-b
+    title: Mock exam B
+    kind: questions
+    form: B
+    questions: 5
+
+app:
+  port: 4299
+
+# Question sources must be https links on these domains (and their subdomains).
+sources_allow: [docs.claude.com, json-schema.org, gnu.org]

@@ -1,0 +1,28 @@
+id: m2-exit-status
+domain: d2
+task: "2.1"
+pool: mock
+stem: A script ends without an `exit` command. What exit status does it return?
+options:
+  - id: a
+    text: Always 0
+    correct: false
+    why: Bash does not reset the status at the end. A failing last command makes the whole script fail as well.
+  - id: b
+    text: The status of the last command it ran
+    correct: true
+    why: Bash returns the exit status of the last command executed, so the final command decides the result.
+  - id: c
+    text: The number of commands in it that failed
+    correct: false
+    why: Bash keeps no count of failures; only the most recent status is kept, in the special parameter $?.
+  - id: d
+    text: Always 1, because exit was missing
+    correct: false
+    why: A missing exit is not an error. The script simply ends and passes on the status of its last command.
+sources:
+  - url: https://www.gnu.org/software/bash/manual/bash.html#Exit-Status
+    quote: Bash itself returns the exit status of the last command executed, unless a syntax error occurs.
+lesson: docs/20-shell-scripts.md#20-scripts-that-fail-well
+verified: 2026-12-14
+difficulty: 1

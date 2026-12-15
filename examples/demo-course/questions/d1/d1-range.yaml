@@ -1,0 +1,27 @@
+id: d1-range
+domain: d1
+task: "1.2"
+stem: '`days` must be a whole number from 1 to 7. Which schema for `days` says exactly that?'
+options:
+  - id: a
+    text: '`{"type": "number", "minimum": 1, "maximum": 7}`'
+    correct: false
+    why: number accepts fractions, so 2.5 passes. The requirement is a whole number, which needs the integer type.
+  - id: b
+    text: '`{"type": "integer", "minimum": 1, "maximum": 7}`'
+    correct: true
+    why: integer rejects fractions, and minimum and maximum are inclusive, so exactly 1 to 7 passes and nothing else.
+  - id: c
+    text: '`{"type": "integer", "exclusiveMinimum": 1, "exclusiveMaximum": 7}`'
+    correct: false
+    why: Exclusive bounds leave out 1 and 7 themselves, so the valid range shrinks to 2 to 6 and real requests fail.
+  - id: d
+    text: '`{"type": "string", "pattern": "^[1-7]$"}`'
+    correct: false
+    why: This accepts the text "3" but rejects the number 3, so a model sending a number, as the field promises, fails.
+sources:
+  - url: https://json-schema.org/understanding-json-schema/reference/numeric
+    quote: Ranges of numbers are specified using a combination of the minimum and maximum keywords.
+lesson: docs/10-tool-design.md#strict-input-schemas
+verified: 2026-12-14
+difficulty: 2

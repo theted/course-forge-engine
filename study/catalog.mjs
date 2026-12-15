@@ -68,8 +68,8 @@ function gitEnv() {
 }
 
 /**
- * The Git checkout holding the course: its own, or one it sits inside (the forge's demo course
- * is a folder of the forge repo). Null when there is none. Commands then run from the course
+ * The Git checkout holding the course: its own, or one it sits inside (the engine's demo course
+ * is a folder of the engine repo). Null when there is none. Commands then run from the course
  * folder, so ls-files sees only the course's files, with paths relative to it.
  */
 export function gitCheckout(root) {

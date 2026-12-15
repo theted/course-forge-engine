@@ -8,7 +8,7 @@
 # The harness sets:
 #   COURSE_ROOT  the course repository     WORK   the learner's workspace for this drill
 #   COURSE_LIB   this directory            DRILL  the drill id, e.g. 03
-# Course-specific helpers belong in drills/lib-course.sh, never here (this file is synced from the forge).
+# Course-specific helpers belong in drills/lib-course.sh, never here (this file is the engine's).
 
 : "${COURSE_ROOT:?run checkers through bin/course check}"
 : "${WORK:?run checkers through bin/course check}"

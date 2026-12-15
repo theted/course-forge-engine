@@ -1,0 +1,7 @@
+[
+  {
+    "name": "get_forecast",
+    "description": "TODO",
+    "input_schema": { "type": "object" }
+  }
+]

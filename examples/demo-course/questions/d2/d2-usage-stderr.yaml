@@ -1,0 +1,27 @@
+id: d2-usage-stderr
+domain: d2
+task: "2.1"
+stem: A script is run without its required argument. Where should it print its usage line?
+options:
+  - id: a
+    text: On stdout, so the user sees it.
+    correct: false
+    why: Users see stderr in the terminal too, and on stdout the usage line is mixed into output that a caller may parse.
+  - id: b
+    text: Into a log file next to the script.
+    correct: false
+    why: The person or program that ran the script never sees a log file, so the mistake looks like a silent failure.
+  - id: c
+    text: On stderr, with a non-zero exit code.
+    correct: true
+    why: stderr keeps errors out of the data stream, and the exit code tells a calling script that the run failed.
+  - id: d
+    text: Nowhere; it should exit 0 without a word.
+    correct: false
+    why: Exit code 0 means success, so callers carry on with missing output, and the user is never told what went wrong.
+sources:
+  - url: https://www.gnu.org/software/bash/manual/bash.html#Redirections
+    quote: The redirection operator [n]>&word is used similarly to duplicate output file descriptors.
+lesson: docs/20-shell-scripts.md#20-scripts-that-fail-well
+verified: 2026-12-14
+difficulty: 1

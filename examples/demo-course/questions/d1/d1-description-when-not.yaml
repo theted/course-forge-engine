@@ -1,0 +1,31 @@
+id: d1-description-when-not
+domain: d1
+task: "1.1"
+scenario: weather-bot
+stem: >-
+  Users ask "is it raining in Lisbon?" and the assistant calls `get_forecast` instead of
+  `get_current_conditions`. Both tools work. What is the most effective fix?
+options:
+  - id: a
+    text: Say in its description that `get_forecast` covers future days, not current conditions.
+    correct: true
+    why: The model picks a tool from its description. Saying when not to use a tool separates two tools that overlap.
+  - id: b
+    text: Rename `get_forecast` to `tool_2`.
+    correct: false
+    why: A less meaningful name removes information the model uses to choose; it makes wrong choices more likely, not less.
+  - id: c
+    text: Raise the request's max_tokens.
+    correct: false
+    why: The output length budget has nothing to do with which tool the model selects; the choice is made from the tool definitions.
+  - id: d
+    text: Remove `get_current_conditions`, so there is only one weather tool left for the model to choose.
+    correct: false
+    why: It removes the right tool for current weather, so the assistant can no longer answer the question correctly at all.
+sources:
+  - url: https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+    quote: Provide extremely detailed descriptions. This is by far the most important factor in tool performance.
+lesson: docs/10-tool-design.md#descriptions-say-when-and-when-not
+verified: 2026-12-14
+difficulty: 1
+trap: Fixing the prompt or the model settings when the tool definition is what the model reads.

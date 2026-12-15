@@ -1,0 +1,27 @@
+id: d1-description-audience
+domain: d1
+task: "1.1"
+stem: Who is the main reader of a tool's description in a tool definition?
+options:
+  - id: a
+    text: The end user, who reads it in the chat window before approving each tool call the model makes.
+    correct: false
+    why: End users usually never see tool definitions; they are sent to the model with the request, not shown in the chat.
+  - id: b
+    text: The model, which reads it to decide when to call the tool and how to fill its input.
+    correct: true
+    why: Tool definitions are part of the prompt. The model reads the name, description and schema to choose and call tools.
+  - id: c
+    text: The API gateway, which routes calls by matching words in the description.
+    correct: false
+    why: Nothing routes on description text. The model chooses the tool; your code then runs the call it asked for by name.
+  - id: d
+    text: The JSON Schema validator, which checks the description against the input.
+    correct: false
+    why: A validator checks input against the input schema's keywords; the description is free text that no validator reads.
+sources:
+  - url: https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+    quote: Provide extremely detailed descriptions. This is by far the most important factor in tool performance.
+lesson: docs/10-tool-design.md#10-tool-definitions
+verified: 2026-12-14
+difficulty: 1

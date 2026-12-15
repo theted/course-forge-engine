@@ -1,0 +1,28 @@
+id: m2-set-e
+domain: d2
+task: "2.1"
+pool: mock
+stem: What does `set -e` at the top of a Bash script do?
+options:
+  - id: a
+    text: It prints each command before running it.
+    correct: false
+    why: That is set -x, which traces commands. set -e changes what happens when a command fails, not what is printed.
+  - id: b
+    text: It exits the script when a command fails.
+    correct: true
+    why: With -e the shell exits immediately when a pipeline or simple command returns a non-zero status.
+  - id: c
+    text: It treats unset variables as errors.
+    correct: false
+    why: That is set -u. Under -e alone, an unset variable still expands to an empty string without stopping the script.
+  - id: d
+    text: It exports every variable to child processes.
+    correct: false
+    why: That is set -a (allexport). set -e has nothing to do with which variables child processes can see.
+sources:
+  - url: https://www.gnu.org/software/bash/manual/bash.html#The-Set-Builtin
+    quote: Exit immediately if a pipeline, which may consist of a single simple command, a list, or a compound command returns a non-zero status.
+lesson: docs/20-shell-scripts.md#20-scripts-that-fail-well
+verified: 2026-12-14
+difficulty: 2

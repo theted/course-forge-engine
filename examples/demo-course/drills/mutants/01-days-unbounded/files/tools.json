@@ -1,0 +1,16 @@
+[
+  {
+    "name": "get_forecast",
+    "description": "Get the weather forecast for a city. Use it for future weather. Do not use it for past weather.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "city": { "type": "string", "minLength": 1 },
+        "days": { "type": "number" },
+        "units": { "type": "string", "enum": ["metric", "imperial"] }
+      },
+      "required": ["city", "days"],
+      "additionalProperties": false
+    }
+  }
+]

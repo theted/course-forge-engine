@@ -1,0 +1,30 @@
+id: d1-enum
+domain: d1
+task: "1.2"
+scenario: weather-bot
+stem: >-
+  Calls to `get_forecast` sometimes arrive with `"units": "celsius"`, which your code doesn't
+  handle. The two values you support are `metric` and `imperial`. What should the schema use?
+options:
+  - id: a
+    text: An enum of "metric" and "imperial" on the units property.
+    correct: true
+    why: enum restricts a value to a fixed set, so the schema both tells the model the choices and rejects anything else.
+  - id: b
+    text: A longer description of units, and no change to its type.
+    correct: false
+    why: A description helps the model, but nothing then rejects "celsius", so a bad value still reaches your code.
+  - id: c
+    text: '`"maxLength": 8` on the units string.'
+    correct: false
+    why: A length limit lets through any short word, including "celsius", and rejects nothing about meaning or spelling.
+  - id: d
+    text: Remove units, and convert every answer to both systems.
+    correct: false
+    why: It avoids the bad input by dropping a feature users asked for, and doubles every answer; the schema can fix it.
+sources:
+  - url: https://json-schema.org/understanding-json-schema/reference/enum
+    quote: The enum keyword is used to restrict a value to a fixed set of values.
+lesson: docs/10-tool-design.md#strict-input-schemas
+verified: 2026-12-14
+difficulty: 1

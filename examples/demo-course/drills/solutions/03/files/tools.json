@@ -1,0 +1,16 @@
+[
+  {
+    "name": "convert_currency",
+    "description": "Convert an amount between two currencies at today's rate. Use it for conversions. Do not use it for historical rates.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "amount": { "type": "number", "exclusiveMinimum": 0 },
+        "from": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "to": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      },
+      "required": ["amount", "from", "to"],
+      "additionalProperties": false
+    }
+  }
+]

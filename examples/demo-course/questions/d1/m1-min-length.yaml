@@ -1,0 +1,28 @@
+id: m1-min-length
+domain: d1
+task: "1.2"
+pool: mock
+stem: 'A required `city` string still lets through the empty string `""`. Which keyword stops that?'
+options:
+  - id: a
+    text: '`"minLength": 1`'
+    correct: true
+    why: minLength sets the smallest allowed string length, so a length of one or more rules out the empty string.
+  - id: b
+    text: '`"minimum": 1`'
+    correct: false
+    why: minimum applies to numbers. On a string value it is ignored, so the empty string still passes validation.
+  - id: c
+    text: '`"nullable": false`'
+    correct: false
+    why: nullable is not a JSON Schema keyword, and the empty string is not null anyway, so nothing changes.
+  - id: d
+    text: '`"required": true` on the property'
+    correct: false
+    why: In current JSON Schema, required is a list on the object, and the empty string counts as present.
+sources:
+  - url: https://json-schema.org/understanding-json-schema/reference/string
+    quote: The length of a string can be constrained using the minLength and maxLength keywords.
+lesson: docs/10-tool-design.md#strict-input-schemas
+verified: 2026-12-14
+difficulty: 2

@@ -1,0 +1,30 @@
+id: d1-additional-properties
+domain: d1
+task: "1.2"
+stem: >-
+  An input schema lists `city` and `days` under `properties`. A call arrives with
+  `{"city": "Oslo", "days": 2, "country": "NO"}` and passes validation. Which keyword makes the
+  schema reject it?
+options:
+  - id: a
+    text: '`"required": ["city", "days", "units"]`'
+    correct: false
+    why: required only demands that the listed fields are present. It says nothing about fields that are not listed.
+  - id: b
+    text: '`"minProperties": 2`'
+    correct: false
+    why: minProperties sets a lower bound on the number of fields. Three fields pass a minimum of two, so the call is still accepted.
+  - id: c
+    text: '`"additionalProperties": false`'
+    correct: true
+    why: By default any property not named in properties is allowed. additionalProperties false rejects them.
+  - id: d
+    text: '`"type": "object"`'
+    correct: false
+    why: The input is already an object, so the type check passes. type does not restrict which property names may appear.
+sources:
+  - url: https://json-schema.org/understanding-json-schema/reference/object
+    quote: By default any additional properties are allowed.
+lesson: docs/10-tool-design.md#strict-input-schemas
+verified: 2026-12-14
+difficulty: 1
