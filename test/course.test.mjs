@@ -75,3 +75,18 @@ test('loadCourse reads the sheets and refuses a frontmatter that names an unknow
   await assert.rejects(loadCourse(dir), /02-greet-script\.md: tasks: 7\.1/);
   await assert.rejects(loadCourse(join(dir, 'docs')), /No course\.yaml/);
 });
+
+test('a draft course reports coverage gaps as warnings; a finished one as errors', async () => {
+  const { audit } = await import('../lib/audit.mjs');
+  const extra = demoYaml.replace('"2.1": Write a shell script', '"2.2": A task nothing teaches yet\n      "2.1": Write a shell script');
+  assert.notEqual(extra, demoYaml, 'the demo still has task 2.1');
+  const finished = { ...parseCourse(extra), root: DEMO, drills: (await loadCourse(DEMO)).drills };
+  const strict = await audit(finished);
+  assert.match(strict.errors.join('\n'), /task 2\.2 \(A task nothing teaches yet\) is taught by no lesson/);
+  const draft = await audit({ ...finished, draft: true });
+  assert.doesNotMatch(draft.errors.join('\n'), /task 2\.2/);
+  assert.match(draft.warnings.join('\n'), /draft: task 2\.2 .* is taught by no lesson/);
+  assert.match(draft.warnings.join('\n'), /course\.yaml says draft: true/);
+  assert.equal(parseCourse(demoYaml.replace('slug: demo', 'slug: demo\ndraft: true')).draft, true);
+  assert.throws(() => parseCourse(demoYaml.replace('slug: demo', 'slug: demo\ndraft: yes please')), /draft: true while the course is being built/);
+});
