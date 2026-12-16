@@ -170,6 +170,17 @@ test('selftest --host runs host drills in order in the lab, then reboots it and 
   assert.ok(await exists(join(root, '.lab/state/enabled-01')), 'the solution is applied again after each mutant');
 });
 
+test('selftest --host flags a fresh state that fails no check, such as a checker that crashes first', async t => {
+  const root = await labCourse(t);
+  // Like a checker that calls a helper defined in another drill's checker: bash stops at once.
+  await writeFile(join(root, 'drills/checks/02.sh'), 'build01 && check "02 is running" test -f "$STATE/runtime-02"\n');
+  const course = await loadCourse(root);
+  const lines = [];
+  const [, two] = await selftest(course, ['01', '02'], { host: true, out: l => lines.push(l) });
+  assert.equal(two.ok, false);
+  assert.match(two.notes.join('; '), /fresh state fails no check \(the checker stopped \(exit code 127\) before any check\)/);
+});
+
 test('progress import merges another record file, keeps better records and refuses unknown tasks', async t => {
   const root = await labCourse(t);
   const progress = join(root, 'progress.tsv');
