@@ -283,7 +283,7 @@ export function indexCourse(catalog, config) {
   }
   const has = (path) => catalog.pages.has(path);
   const links = (list, defaults) =>
-    (list.length ? list : defaults.map(([path, label]) => ({ path, label, section: "" }))).filter((l) => has(l.path));
+    (list.length ? list : defaults.map(([path, label]) => ({ path, label, section: "", env: "" }))).filter((l) => has(l.path));
   return {
     pages,
     has,
@@ -325,7 +325,7 @@ export function welcome(course, next = "/dashboard") {
     </section>
     <section class="welcome-setup" aria-labelledby="setup-title">
       <h2 id="setup-title">Set up your environment</h2>
-      ${course.setup.length ? `<ul class="toolbox">${course.setup.map(({ path, label, section }) => `<li>${anchor(path, label, section)}</li>`).join("")}</ul>` : "<p>This course needs nothing beyond the study app to start reading.</p>"}
+      ${course.setup.length ? `<ul class="toolbox">${course.setup.map(({ path, label, section, env }) => `<li${env ? ` data-env="${escape(env)}"` : ""}>${anchor(path, label, section)}</li>`).join("")}</ul>` : "<p>This course needs nothing beyond the study app to start reading.</p>"}
       ${more ? `<p>${more}</p>` : ""}
     </section>
   </div>`;

@@ -54,7 +54,7 @@ test('frontmatter is split from a sheet, and drill facts are checked against the
   assert.deepEqual(meta, { kind: 'artifact', minutes: 15, tasks: ['1.1'] });
   assert.equal(body, '# Drill 01: X\n');
   assert.deepEqual(splitFrontmatter('# No frontmatter\n'), { meta: {}, body: '# No frontmatter\n' });
-  assert.deepEqual(drillMeta(c, '01', meta, 'x.md'), { id: '01', kind: 'artifact', minutes: 15, tasks: ['1.1'], needs: [], cost: 0 });
+  assert.deepEqual(drillMeta(c, '01', meta, 'x.md'), { id: '01', kind: 'artifact', minutes: 15, tasks: ['1.1'], needs: [], cost: 0, persist: false });
   assert.throws(() => drillMeta(c, '01', { kind: 'magic' }, 'x.md'), /x\.md: kind/);
   assert.throws(() => drillMeta(c, '01', { tasks: ['9.9'] }, 'x.md'), /9\.9 is not a task statement/);
   assert.throws(() => drillMeta(c, '01', { needs: ['01'] }, 'x.md'), /needs/);

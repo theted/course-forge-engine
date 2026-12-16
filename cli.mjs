@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // bin/course: the course's command line. Run it from anywhere inside a course repository.
-import { access, readdir, rm } from 'node:fs/promises';
+import { access, readdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { audit } from './lib/audit.mjs';
 import { allTasks, CourseError, DRILL_ID, loadCourse, MOCK_ID } from './lib/course.mjs';
 import { copyStart, gradeTask, runScript, workDir } from './lib/harness.mjs';
-import { mergeRecords, progressFile, progressSnapshot, readProgress, recordProgress, removeProgress } from './lib/progress.mjs';
+import { importProgress, mergeRecords, progressFile, progressSnapshot, readProgress, recordProgress, removeProgress, viaLab } from './lib/progress.mjs';
 import { mockCommand, quizCommand, reviewsCommand } from './lib/quiz.mjs';
 import { selftest } from './lib/selftest.mjs';
 
@@ -16,9 +16,11 @@ Learning
   progress next          only the next step
   progress mark ID       record a task you passed elsewhere      progress unmark ID   remove a record
   progress raw           the record file as stored
+  progress import FILE   merge another machine's record file (- reads stdin); better records win
   setup ID [--force]     copy the drill's starting files into work/ID (never overwrites without --force)
   check ID... | all      grade drills (or a drills mock) and record passes
   reset ID --yes         delete work/ID and start the drill over (your progress record stays)
+  reset all --yes        also undo what every drill built on the machine (drills/fixtures/reset.sh)
   quiz [DOMAIN|TASK]     practice questions: due ones first, mixed across domains
        [--due] [--n N]   only what is due; how many (default 10)
   mock ID                a timed mock exam from the held-out questions; a pass is recorded
@@ -91,7 +93,7 @@ async function nextStep(course, snap) {
   const d = course.drills.get(id);
   console.log(`  Task:        ${d.sheet}${d.minutes ? `   (target time ${d.minutes} min)` : ''}`);
   if (await exists(join(course.root, 'drills/fixtures', id))) console.log(`  Setup:       bin/course setup ${id}`);
-  console.log(`  Work in:     work/${id}/`);
+  if (d.kind !== 'host' || (await exists(join(course.root, 'drills/fixtures', id, 'start')))) console.log(`  Work in:     work/${id}/`);
   console.log(`  Check:       bin/course check ${id}`);
 }
 
@@ -103,6 +105,18 @@ async function progressCommand(course, [sub = 'status', arg]) {
   }
   if (sub === 'next') {
     await nextStep(course, snap);
+    return 0;
+  }
+  if (sub === 'import') {
+    if (!arg) throw new CourseError('usage: bin/course progress import FILE   (- reads stdin)');
+    const text = arg === '-' ? await new Promise(done => { let t = ''; process.stdin.setEncoding('utf8').on('data', d => { t += d; }).on('end', () => done(t)); }) : await readFile(arg, 'utf8');
+    let changed;
+    try {
+      changed = await importProgress(course, file, text);
+    } catch (e) {
+      throw new CourseError(`${arg === '-' ? 'stdin' : arg}: ${e.message}`);
+    }
+    console.log(changed ? `Imported ${changed} record${changed === 1 ? '' : 's'} into ${file}.` : `Nothing new: ${file} already has these records or better ones.`);
     return 0;
   }
   if (sub === 'mark' || sub === 'unmark') {
@@ -158,13 +172,18 @@ async function setup(course, [raw, ...flags]) {
   if (!raw) throw new CourseError('usage: bin/course setup ID [--force]');
   const id = normaliseId(course, raw);
   if (!course.drills.has(id)) throw new CourseError(`no drill ${id}`);
+  const drill = course.drills.get(id);
   const dir = workDir(course.root, id);
-  const copied = await copyStart(course.root, id, dir, { overwrite: flags.includes('--force') });
+  const hasStart = await exists(join(course.root, 'drills/fixtures', id, 'start'));
+  const copied = drill.kind !== 'host' || hasStart ? await copyStart(course.root, id, dir, { overwrite: flags.includes('--force') }) : [];
   if (copied.length) console.log(`Copied ${copied.length} starting file${copied.length === 1 ? '' : 's'} into work/${id}/: ${copied.join(', ')}`);
-  else console.log(`work/${id}/ is ready${flags.includes('--force') ? '' : ' (existing files were kept; --force restores the starting files)'}.`);
+  else if (drill.kind !== 'host' || hasStart)
+    console.log(`work/${id}/ is ready${flags.includes('--force') ? '' : ' (existing files were kept; --force restores the starting files)'}.`);
   const script = join(course.root, 'drills/fixtures', id, 'setup.sh');
   if (await exists(script)) {
-    const r = await runScript(course, id, script, dir, { out: line => console.log(line) });
+    const lab = viaLab(course, drill);
+    if (lab) console.log(`Setting up drill ${id} in the ${course.lab.env} (COURSE_LOCAL=1 sets up this machine).`);
+    const r = await runScript(course, id, script, dir, { out: line => console.log(line), lab });
     if (r.code !== 0) {
       console.error(`Setup for drill ${id} failed (exit ${r.code}).`);
       return 1;
@@ -174,8 +193,31 @@ async function setup(course, [raw, ...flags]) {
   return 0;
 }
 
+async function resetAll(course, flags) {
+  const script = join(course.root, 'drills/fixtures/reset.sh');
+  const has = await exists(script);
+  if (!flags.includes('--yes')) {
+    console.log(`This deletes work/ and everything you wrote there${has ? ', and undoes what the drills built on the machine (drills/fixtures/reset.sh)' : ''}. Your progress record stays. Run again with --yes.`);
+    return 2;
+  }
+  let code = 0;
+  if (has) {
+    const lab = viaLab(course, { kind: 'host' });
+    if (lab) console.log(`Resetting the ${course.lab.env} (COURSE_LOCAL=1 resets this machine).`);
+    const r = await runScript(course, 'all', script, join(course.root, 'work'), { out: line => console.log(line), lab });
+    if (r.code !== 0) {
+      console.error(`drills/fixtures/reset.sh failed (exit ${r.code}).`);
+      code = 1;
+    }
+  }
+  await rm(join(course.root, 'work'), { recursive: true, force: true });
+  console.log('Deleted work/.');
+  return code;
+}
+
 async function reset(course, [raw, ...flags]) {
-  if (!raw) throw new CourseError('usage: bin/course reset ID --yes');
+  if (!raw) throw new CourseError('usage: bin/course reset ID --yes | all --yes');
+  if (raw === 'all') return resetAll(course, flags);
   const id = normaliseId(course, raw);
   if (!course.drills.has(id)) throw new CourseError(`no drill ${id}`);
   if (!flags.includes('--yes')) {

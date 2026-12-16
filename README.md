@@ -9,15 +9,35 @@ skill, the course template and `bin/forge`) makes and updates the courses.
 A course's `package.json` pins a tag:
 
 ```json
-{ "dependencies": { "course-forge-engine": "git+https://github.com/theted/course-forge-engine.git#v0.3.0" } }
+{ "dependencies": { "course-forge-engine": "git+https://github.com/theted/course-forge-engine.git#v0.4.0" } }
 ```
 
-`npm ci` in the course installs it (this repo is private, so Git needs access to it: `gh auth login`
-is enough). Then:
+`npm ci` in the course installs it (this repo is public, so no credentials are needed). Then:
 - `bin/course` runs `node_modules/course-forge-engine/cli.mjs`;
 - JavaScript checkers import `course-forge-engine/assert` (and `course-forge-engine/claude` for
   claude-api drills); bash checkers get `$COURSE_LIB/check.sh` from the harness;
 - `package-lock.json` pins the exact commit, so every machine and CI run the same engine.
+
+## Hands-on courses and labs
+
+A course for a hands-on exam (EX188) leaves `exam.questions` out: it has drills mocks only. Its
+`host` drills change the machine they run on, so the course can name a lab in `course.yaml`:
+
+```yaml
+environments: [host, lab, rhel]   # where a pass is earned, weakest first
+lab:
+  run: ci/lab.sh exec             # runs a bash script from stdin in the lab's copy of the course
+  env: lab                        # what a pass earned there counts as
+  detect: drills/where.sh         # prints this machine's environment
+  reboot: ci/lab.sh reboot        # used by selftest --host
+```
+
+On the weakest environment, `bin/course check|setup NN` for a host drill pipe the work to the lab
+and record the result here. `COURSE_LOCAL=1` keeps it on this machine. `bin/course selftest --host`
+resets the machine (`drills/fixtures/reset.sh`), runs every host drill in order (the fresh state
+fails, the solution passes, mutants fail), then reboots the lab and re-checks the drills with
+`persist: true`. `bin/course reset all --yes` runs the reset script; `bin/course progress import
+FILE` merges records written elsewhere (`-` reads stdin).
 
 ## Working on the engine
 
@@ -36,13 +56,14 @@ The course's app and checkers then run this checkout's code; restart `bin/course
 up changes.
 
 `examples/demo-course/` is the test fixture: one drill of each checker language, a twin, a drills
-mock, a question bank with a questions mock, and an extras module. Keep it passing.
+mock, a question bank with a questions mock, and an extras module. Keep it passing. The lab and
+hands-on features are tested on throwaway courses in `test/lab.test.mjs`.
 
 ## Releasing
 
 1. Bump `version` in `package.json` (semver: a change courses must adapt to is a minor bump while
    we're on 0.x), and add a migration in `migrations/` if courses need editing.
-2. Commit, then tag and push: `git tag v0.3.1 && git push && git push --tags`.
+2. Commit, then tag and push: `git tag v0.4.1 && git push && git push --tags`.
 3. In the forge: `bin/forge status` shows which courses are behind; `bin/forge sync <course-dir>`
    moves one to the newest tag, runs the migrations, then its audit and selftest.
 
