@@ -175,8 +175,9 @@ const sanitizer = {
     'tbody', 'tr', 'th', 'td', 'details', 'summary', 'sup', 'sub', 'span',
   ],
   allowedAttributes: { a: ['href'], img: ['src', 'alt'], ol: ['start'] },
-  // Highlighter token classes only (hljs-*, plus the modifiers it adds such as function_).
-  allowedClasses: { span: ['hljs-*', 'function_', 'class_', 'language_', 'x-env-item-*'], hr: ['x-extra', 'x-extra-end', 'x-env-*'] },
+  // Highlighter token classes only (hljs-*, plus the modifiers it adds such as function_), and a
+  // fence's language on its <code> (the code bar shows it).
+  allowedClasses: { span: ['hljs-*', 'function_', 'class_', 'language_', 'x-env-item-*'], hr: ['x-extra', 'x-extra-end', 'x-env-*'], code: ['language-*'] },
   allowedSchemes: ['https', 'http'],
   allowProtocolRelative: false,
 };
@@ -411,7 +412,7 @@ export async function createCatalog(root, course = null) {
       pages.set(path, { path, kind, title: path });
       const language = listingLanguage(posix.basename(path));
       const code = language ? highlight(source, language) : escape(source);
-      rendered.set(path, `<h1>${escape(path)}</h1><p>Read-only source listing</p><pre><code>${code}</code></pre>`);
+      rendered.set(path, `<h1>${escape(path)}</h1><p>Read-only source listing</p><pre><code${language ? ` class="language-${language}"` : ''}>${code}</code></pre>`);
     }
   }
 

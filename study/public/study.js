@@ -279,6 +279,14 @@ function codeTools() {
         copy.textContent = "Copy unavailable; select the code instead";
       }
     });
+    // The fence's language (```bash), named at the bar's left.
+    const lang = /(?:^|\s)language-([\w+#.-]+)/.exec(pre.querySelector("code").className)?.[1];
+    if (lang) {
+      const label = document.createElement("span");
+      label.className = "code-lang";
+      label.textContent = lang;
+      tools.append(label);
+    }
     tools.append(wrap, copy, said);
     pre.before(tools);
     scrollable();

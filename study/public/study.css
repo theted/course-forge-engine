@@ -84,6 +84,17 @@
 * {
   box-sizing: border-box;
 }
+html {
+  scrollbar-color: var(--rule-strong) var(--paper);
+}
+:is(.rail, .toc, .results, .finder-results, table, .log) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-strong) transparent;
+}
+pre {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+}
 body {
   margin: 0;
   overflow-x: clip;
@@ -101,10 +112,16 @@ main {
 a {
   color: var(--link);
   text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
   text-underline-offset: 0.2em;
+  transition:
+    text-decoration-color 0.15s,
+    text-underline-offset 0.15s;
 }
 a:hover {
   text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
+  text-underline-offset: 0.24em;
 }
 :focus-visible {
   outline: 3px solid var(--focus);
@@ -249,6 +266,26 @@ pre {
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--rule);
+}
+/* On pages you read, a hairline in the accent along the header's lower edge fills as you scroll
+   (scroll-driven, so it only moves when you do; browsers without it show nothing). */
+@supports (animation-timeline: scroll()) {
+  body:has(.reading) .site::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    background: var(--accent);
+    transform-origin: 0 50%;
+    scale: 0 1;
+    animation: read-progress linear both;
+    animation-timeline: scroll(root block);
+  }
+}
+@keyframes read-progress {
+  to {
+    scale: 1 1;
+  }
 }
 .bar {
   max-width: var(--wide);
@@ -1132,6 +1169,28 @@ li.plain {
 .reading :is(h2, h3, h4)[id] {
   scroll-margin-top: 5rem;
 }
+@media (hover: hover) and (min-width: 64rem) {
+  .reading :is(h2, h3)[id] {
+    position: relative;
+  }
+  .reading :is(h2, h3)[id] > .heading-link::before {
+    content: "#";
+    position: absolute;
+    left: -1.05em;
+    color: var(--accent);
+    font-weight: 600;
+    opacity: 0;
+    translate: 0.3em 0;
+    transition:
+      opacity 0.15s,
+      translate 0.15s;
+  }
+  .reading :is(h2, h3)[id]:hover > .heading-link::before,
+  .reading :is(h2, h3)[id] > .heading-link:focus-visible::before {
+    opacity: 0.8;
+    translate: 0 0;
+  }
+}
 
 /* Status plate: the answer to "have I done this?", right under the title. */
 .plate {
@@ -1766,6 +1825,25 @@ pre .hljs-subst {
 .code-tools + pre {
   margin-top: 0;
   border-radius: 0 0 6px 6px;
+}
+.code-tools .code-lang {
+  margin-right: auto;
+  align-self: center;
+  padding-left: 0.35rem;
+  font: 650 0.72rem/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(230 237 242 / 0.55);
+}
+.code-tools .code-lang::before {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin-right: 0.5em;
+  border-radius: 1px;
+  background: var(--accent);
+  vertical-align: 0.1em;
 }
 .reading .code-tools button {
   background: transparent;
@@ -2524,7 +2602,9 @@ html:not(.extras) .extra-toc {
   .extras-note,
   .switch,
   .switch::after,
-  .reading summary::before {
+  .reading summary::before,
+  a,
+  .reading .heading-link::before {
     transition: none !important;
   }
   .button:hover,
