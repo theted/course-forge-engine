@@ -39,12 +39,13 @@ export function globRegex(glob) {
 }
 
 function manifestFor(course) {
+  const listings = [...listingPatterns, ...(course?.reader?.listings ?? [])].map(globRegex);
   const rules = [
     ...[...markdownPatterns, ...(course?.reader?.include ?? [])].map(g => [globRegex(g), 'markdown']),
     ...diagramPatterns.map(g => [globRegex(g), 'image']),
-    ...[...listingPatterns, ...(course?.reader?.listings ?? [])].map(g => [globRegex(g), 'code']),
+    ...listings.map(re => [re, 'code']),
   ];
-  return path => {
+  const classify = path => {
     if (path === commandIndexPath) return 'markdown';
     // The question bank: data for the practice pages, never a page of its own.
     if (/^questions\/[a-z0-9-]+\/[^/]+\.yaml$/.test(path)) return 'data';
@@ -56,6 +57,9 @@ function manifestFor(course) {
     }
     return null;
   };
+  // Files under a listing pattern (solutions, start files): readable when linked, never offered in Find.
+  classify.isListing = path => listings.some(re => re.test(path));
+  return classify;
 }
 
 function gitEnv() {
@@ -384,7 +388,8 @@ export async function createCatalog(root, course = null) {
   // Tracked question files and scenarios, as text, for the question bank.
   const data = new Map();
   let commandSource = null;
-  for (const [path, { kind, source: raw }] of await courseSources(root, manifestFor(course))) {
+  const manifest = manifestFor(course);
+  for (const [path, { kind, source: raw }] of await courseSources(root, manifest)) {
     if (kind === 'data' || path.startsWith('questions/scenarios/')) data.set(path, raw);
     if (kind === 'data') continue;
     if (kind === 'image') {
@@ -400,7 +405,7 @@ export async function createCatalog(root, course = null) {
       if (path === commandIndexPath) commandSource = source;
       const doc = parsePage(path, source);
       documents.set(path, doc);
-      pages.set(path, { path, kind, title: doc.title, meta });
+      pages.set(path, { path, kind, title: doc.title, meta, ...(manifest.isListing(path) ? { listing: true } : {}) });
     } else {
       const source = raw;
       pages.set(path, { path, kind, title: path });

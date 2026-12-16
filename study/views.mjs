@@ -190,7 +190,8 @@ function commandRows(course) {
 
 function finder(course, view) {
   const items = course.pages
-    .filter((p) => p.path.endsWith(".md") && p.path !== commandIndexPath)
+    // A solution or start file written in Markdown is a page, but Find offers only lessons and drills.
+    .filter((p) => p.path.endsWith(".md") && !p.listing && p.path !== commandIndexPath)
     .map((p) => {
       const drill = taskOf(course, p.path);
       const lesson = /^docs\/\d\d-[^/]+\.md$/.test(p.path);

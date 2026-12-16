@@ -103,6 +103,8 @@ test('course reader patterns add listings and pages; nothing else enters', async
   const course = await createCatalog(dir, { reader: { include: ['extra/*.md'], listings: ['app/**'] } });
   assert.deepEqual([...course.pages.keys()].sort(), ['README.md', 'app', 'app/notes.md', 'app/server.js', 'extra', 'extra/guide.md']);
   assert.equal(course.pages.get('app/notes.md').kind, 'markdown');
+  assert.equal(course.pages.get('app/notes.md').listing, true, 'Markdown under a listing pattern is marked');
+  assert.equal(course.pages.get('extra/guide.md').listing, undefined);
   assert.ok(tags(course.render('app/server.js'), 'span').some(s => s.attribs.class === 'hljs-keyword'));
 });
 

@@ -8,7 +8,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { DomUtils as dom, parseDocument } from 'htmlparser2';
 import { detectEnvironment, startStudy } from '../study/server.mjs';
-import { demoCourse, ENGINE } from './helpers.mjs';
+import { demoCourse, ENGINE, git } from './helpers.mjs';
 
 const WELCOME = 'demo_welcome=1';
 
@@ -155,6 +155,21 @@ test('fonts are served from the allowlist and permitted by the content policy', 
   assert.equal(font.headers.get('content-type'), 'font/woff2');
   assert.match(font.headers.get('content-security-policy'), /font-src 'self'/);
   assert.equal((await req('/assets/fonts/other.woff2')).status, 404);
+});
+
+test('Find offers lessons and drills, never a solution written in Markdown, which still opens when linked', async t => {
+  const root = await demoCourse(t);
+  await writeFile(join(root, 'drills/solutions/01/files/NOTES.md'), '# The answer\n');
+  git(root, 'add', '-A');
+  const app = await startStudy({ root, port: 0, file: join(root, 'progress.tsv') });
+  t.after(() => app.close());
+  const html = await (await fetch(app.origin + '/', { headers: { cookie: WELCOME } })).text();
+  const finder = dom.findOne(n => n.attribs?.id === 'finder', parseDocument(html).children);
+  assert.ok(finder, 'the home page has the Find dialog');
+  const offered = dom.getElementsByTagName('a', finder.children).map(a => a.attribs.href);
+  assert.ok(offered.some(h => h.startsWith('/read/docs/')), 'lessons are offered');
+  assert.ok(!offered.some(h => h.includes('/solutions/')), 'no solution is offered');
+  assert.equal((await fetch(app.origin + '/read/drills/solutions/01/files/NOTES.md', { headers: { cookie: WELCOME } })).status, 200);
 });
 
 test('fonts are found where a course installs the engine: npm hoists them beside it', async t => {
