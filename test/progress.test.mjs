@@ -86,7 +86,7 @@ test('a failing check records nothing, even when other checks passed', async t =
   assert.equal(cli(dir, ['setup', '01'], { COURSE_PROGRESS: file }).code, 0);
   const run = cli(dir, ['check', '01'], { COURSE_PROGRESS: file });
   assert.equal(run.code, 1);
-  assert.match(run.stdout, /Result: 5 passed, 9 failed, 0 skipped/);
+  assert.match(run.stdout, /Result: 4 passed, 9 failed, 0 skipped/);
   assert.equal(await readProgress(file), '');
 });
 

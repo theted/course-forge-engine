@@ -218,7 +218,7 @@ test('setup, a real check, mark and unmark run through the course CLI', async t 
   assert.match(lines.join('\n'), /Copied 1 starting file into work\/01\//);
   ({ lines, final } = await events(await post('/run/check/01')));
   assert.equal(final.status, 'fail');
-  assert.match(lines.at(-1), /Result: 5 passed, 9 failed, 0 skipped|Recorded|progress/);
+  assert.match(lines.at(-1), /Result: 4 passed, 9 failed, 0 skipped|Recorded|progress/);
   assert.equal(await readFile(file, 'utf8'), '');
   await cp(join(root, 'drills/solutions/01/files/tools.json'), join(root, 'work/01/tools.json'));
   ({ final } = await events(await post('/run/check/01')));
