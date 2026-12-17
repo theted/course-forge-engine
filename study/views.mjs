@@ -245,8 +245,8 @@ const viewPanel = (course, extras) => {
 
 const KEYS = [
   ["/", "Find a lesson, drill or command"],
-  ["n", "Next page"],
-  ["p", "Previous page"],
+  ["n", "Next lesson, task or mock exam question"],
+  ["p", "The one before"],
   ["m", "Show or hide the side menu"],
   ["A–E", "Choose an answer (1–5 also work)"],
   ["Enter", "Check the answer, then go on"],

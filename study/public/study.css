@@ -2565,12 +2565,12 @@ button[aria-busy="true"]::before {
 }
 
 /* The moment a check passes: the stamp lands, the plate takes the knock, bits scatter. */
-.plate.just-passed {
+.just-passed {
   animation:
     thud 0.38s ease-out 0.3s,
     pass-ring 1s ease-out 0.3s;
 }
-.plate.just-passed .stamp {
+.just-passed .stamp {
   animation: slam 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
 }
 @keyframes slam {
@@ -2919,6 +2919,1010 @@ button[aria-busy="true"]::before {
   }
 }
 
+/* ---------- Practice: the overview ---------- */
+.practice-page .page-head,
+.mock-page .page-head {
+  max-width: none;
+}
+.practice {
+  display: grid;
+  gap: 2.5rem clamp(2rem, 5vw, 4rem);
+  margin-top: 1.6rem;
+}
+.practice-main {
+  display: grid;
+  gap: 1.5rem;
+  align-content: start;
+  min-width: 0;
+}
+/* The one loud thing here: start a session. */
+.practice-setup {
+  padding: 1.3rem clamp(1rem, 3vw, 1.6rem) 1.4rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  background: var(--surface);
+}
+.practice-setup h2 {
+  margin: 0;
+  font-size: 1.45rem;
+}
+.practice-setup .due-line {
+  margin: 0.3rem 0 0;
+  color: var(--ink-2);
+}
+.due-line strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.setup-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem 1.4rem;
+  align-items: end;
+  margin-top: 1.2rem;
+}
+.field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+/* A select is as wide as its longest option (a whole task statement): let it shrink instead. */
+.field select {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+.setup-fields .seg-row {
+  min-width: 9rem;
+}
+.check {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+.check input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--action);
+}
+.practice-setup .recommend {
+  margin: 1.2rem 0 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--rule);
+}
+.practice-side {
+  display: grid;
+  gap: 1.8rem;
+  align-content: start;
+  min-width: 0;
+}
+.practice-side section {
+  padding-top: 1rem;
+  border-top: 2px solid var(--rule-strong);
+}
+.practice-side h2 {
+  margin: 0 0 0.6rem;
+  font: 700 1.02rem/1.3 var(--sans);
+  letter-spacing: 0;
+}
+.practice-side p {
+  margin: 0.4rem 0;
+}
+
+/* Readiness: each domain measured against the pass mark. Right on the last try is solid, missed
+   is hatched, not seen is empty; the notch is the pass mark. */
+.ready-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+.ready-row {
+  display: grid;
+  gap: 0.3rem;
+}
+.ready-name {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.2rem 1rem;
+  flex-wrap: wrap;
+  line-height: 1.3;
+}
+.ready-weight,
+.ready-text,
+.ready-key,
+.io-help,
+.io-status,
+.mock-last {
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+.meter {
+  position: relative;
+  display: flex;
+  height: 0.6rem;
+  margin: 0.15rem 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--sunk);
+}
+.meter-right {
+  background: var(--pass);
+  transition: width 0.9s var(--ease);
+}
+.meter-wrong {
+  background: repeating-linear-gradient(-45deg, var(--miss) 0 2px, transparent 2px 5px);
+}
+.meter-notch {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+.ready-key,
+.mock-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.9rem 0 0;
+  font-size: 0.84rem;
+  color: var(--ink-2);
+}
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.key::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.6rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+}
+.key.right::before {
+  background: var(--pass);
+  border-color: var(--pass);
+}
+.key.wrong::before {
+  background: repeating-linear-gradient(-45deg, var(--miss) 0 2px, transparent 2px 5px);
+}
+.key.notch::before {
+  width: 2px;
+  height: 0.95rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+}
+.readiness {
+  margin-top: 1rem;
+}
+.readiness h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+.readiness .ready-rows {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 1.1rem 2.2rem;
+}
+/* On the course page: the bars alone, one line a domain. */
+.ready-rows.mini {
+  gap: 0.55rem;
+  margin: 0.7rem 0;
+}
+.ready-rows.mini:empty {
+  display: none;
+}
+.ready-rows.mini .ready-row {
+  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  align-items: center;
+  gap: 0.8rem;
+}
+.ready-rows.mini .ready-name {
+  font-size: 0.93rem;
+}
+.ready-rows.mini strong {
+  font-weight: 400;
+}
+.ready-rows.mini :is(.ready-weight, .ready-text) {
+  display: none;
+}
+
+/* Days practised: a square a day, filled when it has answers; today is ringed. */
+.streak {
+  display: grid;
+  gap: 0.5rem;
+}
+.days {
+  display: flex;
+  gap: 4px;
+}
+.day {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+}
+.day.on {
+  background: var(--pass);
+  border-color: var(--pass);
+}
+.day.today {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 2px;
+}
+.mock-list ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.mock-list li {
+  display: grid;
+}
+.mock-list a {
+  font-weight: 650;
+}
+.mock-last:empty,
+.io-status:empty {
+  display: none;
+}
+.file-pick {
+  cursor: pointer;
+}
+.file-pick:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Practice: a question ---------- */
+.quiz-card {
+  min-width: 0;
+  padding: 1.2rem clamp(1rem, 3vw, 1.7rem) 1.5rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.quiz-card:focus {
+  outline: none;
+}
+.quiz-card:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+/* Where you are in the session: one mark a question. */
+.session-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1.1rem;
+  flex-wrap: wrap;
+  margin: 0 0 1.1rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--rule);
+}
+.session-pos {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.session-bar .quiet {
+  margin-left: auto;
+  font-size: 0.86rem;
+}
+.pips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pip {
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+}
+.pip.right {
+  background: var(--pass);
+  border-color: var(--pass);
+}
+/* A miss is a cross, not only a colour. */
+.pip.wrong {
+  border-color: var(--miss);
+  background:
+    linear-gradient(45deg, transparent 42%, var(--miss) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--miss) 42% 58%, transparent 58%);
+}
+.pip.at {
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+}
+.q-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0;
+  margin: 0 0 0.8rem;
+  font-size: 0.88rem;
+  color: var(--ink-2);
+}
+.q-meta span + span {
+  margin-left: 0.7rem;
+  padding-left: 0.7rem;
+  border-left: 1px solid var(--rule-strong);
+}
+.q-meta span:first-child {
+  font-weight: 650;
+  color: var(--ink);
+}
+.stem {
+  font-size: 1.1rem;
+  line-height: 1.55;
+}
+.stem > :first-child {
+  margin-top: 0;
+}
+.stem > :last-child {
+  margin-bottom: 0;
+}
+/* The scenario a question belongs to, folded once you have read it. */
+.scenario,
+.missed-q {
+  margin: 0 0 1.1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-m);
+  background: var(--paper);
+}
+.scenario {
+  border-left: 4px solid var(--accent);
+}
+:is(.scenario, .missed-q) > summary {
+  position: relative;
+  padding: 0.55rem 0.9rem 0.55rem 2.1rem;
+  cursor: pointer;
+  font-weight: 650;
+  list-style: none;
+}
+:is(.scenario, .missed-q) > summary::-webkit-details-marker {
+  display: none;
+}
+:is(.scenario, .missed-q) > summary::before {
+  content: "";
+  position: absolute;
+  left: 0.9rem;
+  top: calc(0.55rem + 0.81em);
+  width: 0.42em;
+  height: 0.42em;
+  margin-top: -0.3em;
+  border: solid var(--ink-2);
+  border-width: 0 2px 2px 0;
+  rotate: -45deg;
+  transition: rotate 0.2s var(--ease);
+}
+:is(.scenario, .missed-q)[open] > summary::before {
+  rotate: 45deg;
+}
+.scenario-word {
+  margin-right: 0.6rem;
+  font-size: 0.86rem;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.scenario-body {
+  padding: 0 1rem 0.5rem;
+  font-size: 0.95rem;
+}
+.scenario-body > :first-child {
+  margin-top: 0.2rem;
+}
+.missed {
+  padding: 0.3rem 1rem 1rem;
+}
+.missed-q {
+  margin: 0.6rem 0;
+}
+
+/* Options: each a whole row to press, lettered with its key. A round letter means choose one,
+   a square one means choose several. */
+.options {
+  border: 0;
+  padding: 0;
+  margin: 1.2rem 0 0;
+  min-width: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.options legend {
+  padding: 0;
+  margin-bottom: 0.55rem;
+  font-size: 0.88rem;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+.option {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.85rem;
+  align-items: start;
+  padding: 0.7rem 0.95rem 0.7rem 0.75rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-m);
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    background-color 0.12s;
+}
+.option:hover:not(:has(input:disabled)) {
+  border-color: var(--ink);
+}
+.option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.option-key {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 50%;
+  font: 700 0.84rem/1 var(--sans);
+  color: var(--ink-2);
+  transition:
+    background-color 0.12s,
+    color 0.12s,
+    border-color 0.12s;
+}
+.options.multi .option-key {
+  border-radius: 4px;
+}
+.option-text {
+  padding-top: 0.12rem;
+}
+.option:has(input:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.option:has(input:checked) .option-key {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+}
+.option:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.option:has(input:disabled) {
+  cursor: default;
+}
+/* After the answer: the reason sits under each option, tagged with a shape and a word. */
+.option .why {
+  position: relative;
+  grid-column: 2;
+  margin-top: 0.45rem;
+  font-size: 0.93rem;
+  color: var(--ink-2);
+}
+.why-tag {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.1rem;
+}
+.why-tag::before {
+  content: "";
+  flex: none;
+}
+.option.is-correct:has(input) {
+  border-color: var(--pass);
+  background: var(--pass-tint);
+  box-shadow: inset 0 0 0 1px var(--pass);
+}
+.option.is-correct:has(input) .option-key {
+  background: var(--pass);
+  border-color: var(--pass);
+  color: var(--on-pass);
+}
+.option.is-correct .why-tag {
+  color: var(--pass);
+}
+.option.is-correct .why-tag::before,
+.verdict.ok::before {
+  width: 0.32em;
+  height: 0.65em;
+  margin: 0 0.2em 0.15em 0.15em;
+  border: solid var(--pass);
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 45deg;
+}
+.option.is-wrong:has(input) {
+  border-color: var(--miss);
+  background: var(--miss-tint);
+  box-shadow: inset 0 0 0 1px var(--miss);
+}
+.option.is-wrong:has(input) .option-key {
+  background: var(--miss);
+  border-color: var(--miss);
+  color: var(--on-miss);
+}
+.option.is-wrong .why-tag {
+  color: var(--miss);
+}
+.option.is-wrong .why-tag::before,
+.verdict.miss::before {
+  width: 0.8em;
+  height: 0.8em;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--miss) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--miss) 42% 58%, transparent 58%);
+}
+.option.is-other {
+  border-color: var(--rule);
+}
+.option:is(.is-correct, .is-wrong, .is-other) .option-text,
+.option .why {
+  color: var(--ink);
+}
+.option.is-other :is(.option-text, .why) {
+  color: var(--ink-2);
+}
+.verdict {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.5rem;
+  margin: 1.1rem 0 0.6rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--r-m);
+}
+.verdict::before {
+  content: "";
+  flex: none;
+}
+.verdict.ok {
+  background: var(--pass-tint);
+}
+.verdict.ok strong {
+  color: var(--pass);
+}
+.verdict.miss {
+  background: var(--miss-tint);
+}
+.verdict.miss strong {
+  color: var(--miss);
+}
+.explain {
+  font-size: 0.95rem;
+}
+.explain p {
+  margin: 0.5rem 0;
+}
+.explain .callout {
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid var(--ink-2);
+  border-radius: 0 var(--r-m) var(--r-m) 0;
+  background: var(--paper);
+}
+.explain .callout.trap {
+  border-left-color: var(--accent);
+  background: var(--accent-tint);
+}
+.explain .callout.trap > strong {
+  color: var(--accent);
+}
+.explain .callout.trap > strong::before {
+  content: "";
+  display: inline-block;
+  width: 0.82em;
+  height: 0.74em;
+  margin-right: 0.4em;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.source {
+  color: var(--ink-2);
+}
+.explain q {
+  display: block;
+  margin-top: 0.25rem;
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--rule-strong);
+  quotes: none;
+}
+.key-hint {
+  margin-left: 0.4rem;
+  font-size: 0.84rem;
+  color: var(--ink-2);
+}
+@media (hover: none), (max-width: 46rem) {
+  .key-hint {
+    display: none;
+  }
+}
+/* The end of a session. */
+.session-title {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.session-score {
+  margin: 0.3rem 0 0.7rem;
+  font-size: 1.1rem;
+  color: var(--ink-2);
+}
+.session-score strong,
+.report-score strong {
+  font: 640 3rem/1 var(--display);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  margin-right: 0.15em;
+}
+.session-empty {
+  margin: 0;
+}
+/* During a session the page is the question and nothing else. */
+.practice.in-session {
+  width: 100%;
+  max-width: 50rem;
+  margin-inline: auto;
+}
+.practice.in-session :is(.practice-setup, .practice-side, .readiness),
+.practice-page:has(.in-session) :is(.lede, .crumb) {
+  display: none;
+}
+.practice-page:has(.in-session) .page-head {
+  width: 100%;
+  max-width: 50rem;
+  margin-inline: auto;
+}
+.practice-page:has(.in-session) h1 {
+  font-size: 1.3rem;
+  color: var(--ink-2);
+}
+
+/* ---------- Mock exam ---------- */
+.mock {
+  margin-top: 1.2rem;
+}
+.mock-rules {
+  max-width: var(--measure);
+  padding: 0;
+  margin: 1.2rem 0;
+  list-style: none;
+  display: grid;
+  gap: 0.45rem;
+}
+.mock-rules li {
+  position: relative;
+  padding-left: 1.3rem;
+}
+.mock-rules li::before {
+  content: "";
+  position: absolute;
+  left: 0.15rem;
+  top: 0.62em;
+  width: 0.42rem;
+  height: 0.42rem;
+  rotate: 45deg;
+  background: var(--rule-strong);
+}
+/* The exam bar stays in view: where you are, what is answered, and the clock, which drains. */
+.mock-bar {
+  position: sticky;
+  top: calc(var(--bar) + 0.5rem);
+  z-index: 20;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.2rem 1.4rem;
+  padding: 0.65rem 1.2rem 0.85rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  background: var(--surface);
+  /* Covers the strip between the header and the bar as the page scrolls under it. */
+  box-shadow:
+    0 -0.9rem 0 var(--paper),
+    0 10px 24px -18px rgb(0 0 0 / 0.5);
+  overflow: clip;
+  overflow-clip-margin: 1rem;
+}
+.mock-bar p {
+  margin: 0;
+}
+.mock-pos {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mock-count {
+  font-size: 0.9rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.mock-clock {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.mock-clock strong {
+  font: 640 1.7rem/1 var(--display);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.mock-drain {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--sunk);
+}
+.mock-drain span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--link);
+  transition: width 1s linear;
+}
+/* Under five minutes: said in colour, in weight, and aloud once (see practice.js). */
+.mock-clock.low strong {
+  color: var(--miss);
+}
+.mock-bar:has(.low) .mock-drain span {
+  background: var(--miss);
+}
+/* While the clock runs, the page's own title steps back. */
+.mock-page:has(.running) .crumb {
+  display: none;
+}
+.mock-page:has(.running) h1 {
+  font-size: 1.3rem;
+  color: var(--ink-2);
+}
+.mock-body {
+  display: grid;
+  gap: 1.5rem clamp(1.5rem, 4vw, 3rem);
+  margin-top: 1.2rem;
+  align-items: start;
+}
+.mock-question {
+  min-width: 0;
+}
+.mock-moves [data-mock-next] {
+  margin-left: auto;
+}
+/* A flag: a pennant on its pole. */
+.flag::before {
+  content: "";
+  width: 0.7em;
+  height: 0.85em;
+  border-left: 2px solid currentColor;
+  background: linear-gradient(currentColor, currentColor) 0 0 / 100% 60% no-repeat;
+  clip-path: polygon(0 0, 100% 30%, 2px 60%, 2px 100%, 0 100%);
+}
+.flag[aria-pressed="true"] {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.mock-nav h2 {
+  margin: 0 0 0.6rem;
+  font: 700 1.02rem/1.3 var(--sans);
+  letter-spacing: 0;
+}
+/* The answer sheet: a box a question, filled in as you answer. */
+.mock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.4rem, 1fr));
+  gap: 5px;
+}
+.qcell,
+.qcell:hover {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--ink);
+  font: 600 0.84rem/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.qcell:hover {
+  border-color: var(--ink);
+}
+.qcell.answered,
+.key.answered::before {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+/* Flagged: a folded corner. */
+.qcell.flagged::after,
+.key.flagged::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 0 var(--r-s) 0 0;
+  background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+.qcell.current {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.mock-key .key::before {
+  position: static;
+  width: 0.8rem;
+  height: 0.8rem;
+}
+.mock-key .key.flagged::before {
+  border: 0;
+  border-radius: 0 2px 0 0;
+}
+.mock-nav .run-row {
+  margin-top: 1.3rem;
+}
+.mock-confirm {
+  margin: 0.8rem 0 0;
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid var(--accent);
+  border-radius: 0 var(--r-m) var(--r-m) 0;
+  background: var(--accent-tint);
+  font-size: 0.93rem;
+}
+
+/* The report: the score against the pass mark, then where the marks went. */
+.mock-report {
+  max-width: var(--measure);
+}
+.mock-report:focus {
+  outline: none;
+}
+.report-head {
+  position: relative;
+  padding: 1.2rem 1.4rem 1.3rem 1.8rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  background: var(--surface);
+  overflow: hidden;
+}
+.report-head::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.45rem;
+  background: repeating-linear-gradient(to bottom, var(--rule-strong) 0 6px, transparent 6px 11px);
+}
+.report-head.pass::before {
+  background: var(--pass);
+}
+.report-head h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.report-head.pass h2 {
+  color: var(--pass);
+}
+.report-score {
+  margin: 0.5rem 0 0.9rem;
+  font-size: 1.1rem;
+  color: var(--ink-2);
+}
+.report-head .meter {
+  height: 1rem;
+}
+.score-scale {
+  position: relative;
+  height: 1.4rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+.score-pass {
+  position: absolute;
+  padding-left: 0.4rem;
+  white-space: nowrap;
+  font-weight: 650;
+}
+.score-pass.before {
+  translate: -100% 0;
+  padding: 0 0.4rem 0 0;
+}
+.report-scaled {
+  color: var(--ink-2);
+}
+.mock-report h3 {
+  margin: 2rem 0 0.7rem;
+  font-size: 1.15rem;
+}
+.weakest {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.weakest li {
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--rule);
+}
+.weakest-score {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--miss);
+  font-weight: 650;
+}
+.weakest-read {
+  display: block;
+  font-size: 0.93rem;
+  color: var(--ink-2);
+}
+.mock-report > .run-row:last-child {
+  margin-top: 2rem;
+}
+
+@media (min-width: 64rem) {
+  .practice:not(.in-session) {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+  }
+  .mock-body {
+    grid-template-columns: minmax(0, 1fr) 17.5rem;
+  }
+  .mock-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .mock-nav {
+    position: sticky;
+    top: calc(var(--bar) + 5.2rem);
+    max-height: calc(100vh - var(--bar) - 6rem);
+    overflow: auto;
+    padding: 0.2rem;
+  }
+}
+@media (max-width: 52rem) {
+  /* The site header doesn't stick on a phone, so the exam bar takes the top edge. */
+  .mock-bar {
+    top: 0.4rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0.55rem 0.9rem 0.75rem;
+  }
+  .mock-count {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .mock-clock {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+  .setup-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report-head {
+    padding: 1rem 1rem 1.1rem 1.4rem;
+  }
+  .mock-moves button {
+    flex: 1 1 auto;
+  }
+  .mock-moves [data-mock-next] {
+    margin-left: 0;
+  }
+}
+
 /* ---------- Motion that answers an action, and page-to-page continuity ---------- */
 @media (prefers-reduced-motion: no-preference) {
   /* A link to a section of this page glides there (study.js adds the class on such a click);
@@ -3163,302 +4167,4 @@ button[aria-busy="true"]::before {
   color: var(--accent);
   font-weight: 700;
 }
-/* Question practice and mock exams. A missed answer is marked in red, with an icon and words too. */
-:root {
-  --miss: #ff9e96;
-  --miss-tint: #3a1d1b;
 }
-@media (prefers-color-scheme: light) {
-  :root {
-    --miss: #a8261e;
-    --miss-tint: #f8e1de;
-  }}
-.practice-page .lede,
-.mock-page .lede {
-  max-width: var(--measure);
-  color: var(--ink-2);
-}
-.practice,
-.mock {
-  display: grid;
-  gap: 2rem;
-  max-width: var(--measure);
-  margin-top: 1.5rem;
-}
-.practice section h2,
-.mock-report h3 {
-  font-size: 1.15rem;
-  margin: 0 0 0.6rem;
-}
-.ready-rows {
-  list-style: none;
-  padding: 0;
-  margin: 0.6rem 0;
-  display: grid;
-  gap: 0.8rem;
-}
-.ready-row {
-  display: grid;
-  gap: 0.25rem;
-}
-.ready-bar {
-  display: block;
-  height: 0.5rem;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  overflow: hidden;
-}
-.ready-fill {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--pass);
-}
-.ready-text,
-.q-meta,
-.io-help,
-.mock-last {
-  font-size: 0.9rem;
-  color: var(--ink-2);
-}
-.setup-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.8rem 1.4rem;
-  align-items: end;
-  margin-bottom: 1rem;
-}
-.setup-fields label {
-  display: grid;
-  gap: 0.3rem;
-  font-size: 0.93rem;
-  /* A select is as wide as its longest option (a whole task statement): let it shrink instead. */
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-.setup-fields label.check {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-.setup-fields select {
-  font: inherit;
-  width: 100%;
-  max-width: 100%;
-  padding: 0.35rem 0.5rem;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--rule-strong);
-  border-radius: 5px;
-}
-.quiz-card {
-  padding: 1.2rem 1.3rem;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--surface);
-}
-.quiz-card:focus {
-  outline: none;
-}
-.quiz-card:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-.q-meta {
-  margin: 0 0 0.6rem;
-}
-.stem {
-  font-size: 1.05rem;
-}
-.stem > :first-child {
-  margin-top: 0;
-}
-.scenario {
-  margin: 0 0 1rem;
-  padding: 0.6rem 0.9rem;
-  border-left: 4px solid var(--accent);
-  background: var(--accent-tint);
-  border-radius: 0 5px 5px 0;
-}
-.scenario summary {
-  cursor: pointer;
-  font-weight: 650;
-}
-.scenario-body > :last-child {
-  margin-bottom: 0.2rem;
-}
-.options {
-  border: 0;
-  padding: 0;
-  margin: 1rem 0;
-  display: grid;
-  gap: 0.55rem;
-}
-.options legend {
-  padding: 0;
-  margin-bottom: 0.5rem;
-  font-size: 0.9rem;
-  font-weight: 650;
-  color: var(--ink-2);
-}
-.option {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 0.7rem;
-  align-items: start;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid var(--rule-strong);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.option:has(input:checked) {
-  border-color: var(--link);
-  box-shadow: inset 0 0 0 1px var(--link);
-}
-.option:has(input:disabled) {
-  cursor: default;
-}
-.option input {
-  margin: 0.3rem 0 0;
-  width: 1.05rem;
-  height: 1.05rem;
-  accent-color: var(--link);
-}
-.option .why {
-  grid-column: 2;
-  margin-top: 0.4rem;
-  font-size: 0.93rem;
-  color: var(--ink-2);
-}
-.option.is-correct {
-  border-color: var(--pass);
-  background: var(--pass-tint);
-  box-shadow: inset 4px 0 0 var(--pass);
-}
-.option.is-correct .why strong {
-  color: var(--pass-text);
-}
-.option.is-wrong {
-  border-color: var(--miss);
-  background: var(--miss-tint);
-  box-shadow: inset 4px 0 0 var(--miss);
-}
-.option.is-wrong .why strong {
-  color: var(--miss);
-}
-.option.is-other {
-  opacity: 0.85;
-}
-.verdict {
-  font-weight: 700;
-  margin: 0.4rem 0;
-}
-.verdict.ok {
-  color: var(--pass-text);
-}
-.verdict.miss {
-  color: var(--miss);
-}
-.explain {
-  font-size: 0.93rem;
-}
-.explain p {
-  margin: 0.35rem 0;
-}
-.explain q {
-  display: block;
-  margin-top: 0.2rem;
-  color: var(--ink-2);
-  font-style: italic;
-}
-.file-pick {
-  cursor: pointer;
-}
-.mock-rules {
-  padding-left: 1.2rem;
-}
-.mock-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-  margin-bottom: 0.6rem;
-}
-.mock-bar p {
-  margin: 0;
-}
-.mock-clock {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-.mock-clock.low {
-  color: var(--miss);
-  font-weight: 700;
-}
-.mock-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-bottom: 1rem;
-}
-.mock-grid .qcell {
-  min-width: 2.4rem;
-  min-height: 2.4rem;
-  padding: 0.2rem;
-  font: 600 0.9rem/1 var(--mono);
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--rule-strong);
-  border-radius: 5px;
-}
-.mock-grid .qcell.answered {
-  background: var(--pass-tint);
-  border-color: var(--pass);
-}
-.mock-grid .qcell.flagged {
-  box-shadow: inset 0 -4px 0 var(--accent);
-}
-.mock-grid .qcell.current {
-  outline: 2px solid var(--link);
-  outline-offset: 1px;
-}
-.mock-moves {
-  flex-wrap: wrap;
-}
-.mock-confirm {
-  color: var(--accent);
-  font-weight: 600;
-}
-.domain-table {
-  border-collapse: collapse;
-  margin: 1rem 0;
-  min-width: min(100%, 28rem);
-}
-.domain-table :is(th, td) {
-  text-align: left;
-  padding: 0.4rem 0.8rem 0.4rem 0;
-  border-bottom: 1px solid var(--rule);
-}
-.weakest {
-  padding-left: 1.2rem;
-}
-.missed-q {
-  margin: 0.5rem 0;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  padding: 0.5rem 0.8rem;
-}
-.missed-q summary {
-  cursor: pointer;
-}
-.mock-report:focus {
-  outline: none;
-}
-@media (max-width: 40rem) {
-  .quiz-card {
-    padding: 1rem 0.9rem;
-  }
-  .mock-moves button {
-    flex: 1 1 40%;
-  }}}

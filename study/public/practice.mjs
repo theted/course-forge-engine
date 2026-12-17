@@ -90,6 +90,38 @@ export const readiness = (domains, questions, states) => {
   return { rows, recommend };
 };
 
+/**
+ * The last `days` days of practice, oldest first, each with how many answers it holds, and the run
+ * of days in a row up to today. A run still stands if today has no answers yet: it ends when a
+ * whole day is missed. Days are the learner's own (local time).
+ */
+export const activity = (events, { now = Date.now(), days = 14 } = {}) => {
+  const stamp = (ts) => {
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  };
+  const counts = new Map();
+  for (const e of events) {
+    const key = stamp(Date.parse(e.ts));
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  // Noon, stepped back a calendar day at a time, is safe across clock changes.
+  const noon = new Date(now);
+  noon.setHours(12, 0, 0, 0);
+  const back = (n) => {
+    const d = new Date(noon);
+    d.setDate(d.getDate() - n);
+    return d.getTime();
+  };
+  const row = Array.from({ length: days }, (_, i) => {
+    const ts = back(days - 1 - i);
+    return { ts, count: counts.get(stamp(ts)) ?? 0 };
+  });
+  let streak = 0;
+  for (let n = counts.has(stamp(back(0))) ? 0 : 1; counts.has(stamp(back(n))); n++) streak++;
+  return { days: row, streak, active: row.filter((d) => d.count).length, today: row.at(-1).count > 0 };
+};
+
 /** The exam's scaled score for a raw share, through its passing mark: an estimate, not the vendor's formula. */
 export const scaledScore = (exam, raw) => {
   const { score, scale } = exam.passing;
