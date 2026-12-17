@@ -300,6 +300,8 @@ test('PreToolUse outcomes: the exit code and stdout table', () => {
   const crash = out({ code: 1, stderr: 'TypeError: x\n  at y' });
   assert.deepEqual([crash.blocked, crash.error, crash.nonBlockingError], [false, 'exit 1: TypeError: x', 'exit 1: TypeError: x']);
   assert.equal(out({ code: 1, stdout: json('deny') }).blocked, true, 'valid JSON decides on any exit code but 2');
+  const allowOn1 = out({ code: 1, stdout: json('allow') });
+  assert.deepEqual([allowOn1.decision, allowOn1.blocked, allowOn1.error], ['allow', false, null], 'and the exit code is ignored: no error');
   const failClosed = out({ code: 1, stdout: json('deny') }, { onFailure: 'block' });
   assert.deepEqual([failClosed.blocked, failClosed.failClosed], [true, true]);
   assert.match(out({ code: 127 }, { onFailure: 'block' }).reason, /failed \(exit 127\); blocking because onFailure is "block"/);
@@ -312,9 +314,10 @@ test('PreToolUse outcomes: the exit code and stdout table', () => {
   assert.equal(noEvent.blocked, false);
   assert.match(noEvent.problems[0], /needs hookEventName: "PreToolUse"/);
   const legacy = JSON.stringify({ decision: 'block', reason: 'old style' });
-  assert.equal(out({ stdout: legacy }).blocked, false, 'a top-level decision is not a PreToolUse field');
-  assert.match(out({ stdout: legacy }).problems[0], /top-level "decision"/);
-  assert.deepEqual([out({ stdout: legacy }, { legacyDecision: 'map' }).decision, out({ stdout: legacy }, { legacyDecision: 'map' }).reason], ['deny', 'old style']);
+  assert.deepEqual([out({ stdout: legacy }).decision, out({ stdout: legacy }).reason, out({ stdout: legacy }).blocked], ['deny', 'old style', true], 'the deprecated top-level decision still maps (hooks docs)');
+  assert.match(out({ stdout: legacy }).problems[0], /top-level "decision" is deprecated/);
+  assert.equal(out({ stdout: JSON.stringify({ decision: 'approve' }) }).decision, 'allow');
+  assert.equal(out({ stdout: legacy }, { legacyDecision: 'ignore' }).blocked, false, "'ignore' leaves it out");
   assert.match(out({ stdout: legacy }, { legacyDecision: 'error' }).error, /top-level "decision" is not how PreToolUse decides/);
   assert.match(out({ stdout: JSON.stringify({ permissionDecision: 'deny' }) }).problems[0], /permissionDecision at the top level is ignored/);
   assert.equal(out({ code: 2, stderr: 'from stderr', stdout: json('deny') }).reason, 'because deny', 'exit 2 with a JSON deny reason uses it');
@@ -407,6 +410,11 @@ test('Agent SDK callbacks: matchers, failures, onFailure, timeouts and decision 
   assert.match(wrongEvent.problems[0], /hookEventName: "PreToolUse"/);
   const topLevel = await sdkPreToolUse({ PreToolUse: [{ hooks: [async () => ({ permissionDecision: 'deny' })] }] }, input);
   assert.equal(topLevel.decision, null);
+  const legacy = { PreToolUse: [{ hooks: [async () => ({ decision: 'block', reason: 'old style' })] }] };
+  const mapped = await sdkPreToolUse(legacy, input);
+  assert.deepEqual([mapped.decision, mapped.reason], ['deny', 'old style'], 'the deprecated top-level decision still maps');
+  assert.match(mapped.problems[0], /deprecated/);
+  assert.equal((await sdkPreToolUse(legacy, input, { legacyDecision: 'ignore' })).decision, null);
   const seen = [];
   await runSdkHooks({ PreToolUse: [{ hooks: [(i, id, { signal }) => { seen.push(id, i.tool_name, signal instanceof AbortSignal); i.tool_name = 'x'; return {}; }] }] }, { ...input, hook_event_name: 'PreToolUse' });
   assert.deepEqual(seen, ['toolu_1', 'Edit', true]);
