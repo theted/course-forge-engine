@@ -1883,7 +1883,10 @@ table {
   overflow-wrap: break-word;
   border-collapse: collapse;
   display: block;
-  overflow: auto;
+  /* Sideways only: the rows' page-in slide (translate 0.4rem) would otherwise flash a vertical
+     scrollbar for 0.3 s as each table appears. */
+  overflow-x: auto;
+  overflow-y: hidden;
   max-width: 100%;
   font-size: 0.93rem;
   margin: 1.2rem 0;
