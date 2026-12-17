@@ -155,22 +155,49 @@ const finder = () => {
   if (!dialog) return;
   const input = byId("find"),
     lessons = byId("results"),
+    actions = byId("actions"),
     commands = byId("commands"),
     empty = byId("empty"),
     results = byId("finder-results");
   const records = JSON.parse(byId("command-data")?.textContent || "[]");
-  const visible = () => all("li:not([hidden]) a", results);
+  all('[role="option"]', results).forEach((row, n) => (row.id = `find-${n}`));
+  const rows = () => all('li:not([hidden]) > [role="option"]', results);
+  // One row is always the one Enter opens. Typing stays in the field; the arrow keys and the
+  // pointer move the highlight.
+  let active = null;
+  const choose = (row, scroll = true) => {
+    if (active === row) return;
+    active?.classList.remove("active");
+    active?.removeAttribute("aria-selected");
+    active = row ?? null;
+    if (!active) return input.removeAttribute("aria-activedescendant");
+    active.classList.add("active");
+    active.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", active.id);
+    if (scroll) active.scrollIntoView({ block: "nearest" });
+  };
   const filter = () => {
     const query = input.value.trim().toLowerCase();
     const terms = query.split(/\s+/).filter(Boolean);
+    const has = (li) => {
+      const text = `${li.textContent} ${li.dataset.words ?? ""}`.toLowerCase();
+      return terms.every((t) => text.includes(t));
+    };
     let count = 0;
-    // Lessons and drills: every typed word must appear in the title or path.
-    for (const li of lessons.children) {
-      const text = li.textContent.toLowerCase();
-      li.hidden = !terms.every((t) => text.includes(t)) || (li.classList.contains("extra") && !extrasOn());
+    // Places are always offered; a setting only when it is typed for.
+    for (const li of actions.children) {
+      li.hidden = !has(li) || (li.classList.contains("setting") && !terms.length);
       if (!li.hidden) count++;
     }
-    lessons.closest(".find-group").hidden = !count;
+    actions.closest(".find-group").hidden = ![...actions.children].some((li) => !li.hidden);
+    // Lessons and drills: every typed word must appear in the title or path.
+    let found = 0;
+    for (const li of lessons.children) {
+      li.hidden = !has(li) || (li.classList.contains("extra") && !extrasOn());
+      if (!li.hidden) found++;
+    }
+    count += found;
+    lessons.closest(".find-group").hidden = !found;
     // Commands: fuzzy score, best match first; the authored order breaks ties.
     if (commands) {
       const words = tokens(query);
@@ -186,6 +213,9 @@ const finder = () => {
       commands.closest(".find-group").hidden = !ranked.some((r) => !r.li.hidden);
     }
     empty.hidden = count > 0;
+    results.scrollTop = 0;
+    choose(null);
+    choose(rows()[0], false);
   };
   const open = () => {
     if (dialog.open) return;
@@ -193,16 +223,26 @@ const finder = () => {
     input.select();
     filter();
   };
+  // What a setting row does: the same controls as the Display settings panel.
+  const act = (what) => {
+    const [name, value] = what.split(":");
+    dialog.close();
+    if (value) document.querySelector(`[data-choice="${name}"] input[value="${value}"]`)?.click();
+    else if (name === "extras") document.querySelector("[data-extras]")?.click();
+    else if (name === "keys") document.querySelector("[data-keys]")?.click();
+  };
   for (const button of all("[data-find]")) {
     button.hidden = false;
     button.addEventListener("click", open);
   }
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close();
+    if (e.target === dialog) return dialog.close();
+    const row = e.target.closest("[data-do]");
+    if (row) act(row.dataset.do);
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "/" && !typing(e) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key === "/" && !typing(e) && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector("dialog[open]")) {
       e.preventDefault();
       open();
     }
@@ -213,21 +253,29 @@ const finder = () => {
   });
   input.addEventListener("input", filter);
   input.addEventListener("keydown", (e) => {
-    const links = visible();
-    if (e.key === "Enter" && links[0]) {
+    const list = rows();
+    const at = list.indexOf(active);
+    if (e.key === "Enter" && active) {
       e.preventDefault();
-      location.href = links[0].href;
-    } else if (e.key === "ArrowDown" && links[0]) {
+      active.click();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      links[0].focus();
+      choose(list[Math.max(0, Math.min(list.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))]);
+    } else if (e.key === "PageDown" || e.key === "PageUp") {
+      e.preventDefault();
+      choose(list[Math.max(0, Math.min(list.length - 1, at + (e.key === "PageDown" ? 8 : -8)))]);
     }
   });
-  results.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    e.preventDefault();
-    const links = visible();
-    const i = links.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
-    (i < 0 ? input : links[Math.min(i, links.length - 1)]).focus();
+  // The pointer moves the same highlight (only when it really moves: a list scrolling under a
+  // still pointer must not steal it).
+  results.addEventListener("pointermove", (e) => {
+    const row = e.target.closest('[role="option"]');
+    if (row) choose(row, false);
+  });
+  // A row reached with Tab is the active one too.
+  results.addEventListener("focusin", (e) => {
+    const row = e.target.closest('[role="option"]');
+    if (row) choose(row, false);
   });
 };
 

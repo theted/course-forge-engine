@@ -183,7 +183,7 @@ const commandRows = (course) => {
       const man = e.man.length ? `man ${e.man.join(", ")}` : e.help;
       const hook = e.remember ? `<span class="cmd-hook">${escape(e.remember)}</span>` : "";
       const trap = e.gotcha ? `<span class="cmd-trap"><b>Trap:</b> ${escape(e.gotcha)}</span>` : "";
-      return `<li class="cmd${e.scope === "extra" ? " extra" : ""}" data-i="${i}"><a href="/read/${commandIndexPath}#${encodeURIComponent(e.anchor)}"><span class="f-title">${escape(e.title)}</span><code class="cmd-line">${escape(e.show)}</code><span class="cmd-man">${escape(man)}</span>${hook}${trap}</a></li>`;
+      return `<li class="cmd${e.scope === "extra" ? " extra" : ""}" data-i="${i}"><a role="option" href="/read/${commandIndexPath}#${encodeURIComponent(e.anchor)}"><span class="f-title">${escape(e.title)}</span><code class="cmd-line">${escape(e.show)}</code><span class="cmd-man">${escape(man)}</span>${hook}${trap}</a></li>`;
     })
     .join("");
 };
@@ -202,19 +202,39 @@ const finder = (course, view) => {
           : '<span class="mark blank" aria-hidden="true"></span>';
       const status = drill ? `<span class="vh">, ${WORDS[state(view, drill)]}</span>` : "";
       const extra = lesson && isExtraModule(course.modules.find((m) => m.docs.includes(p.path.slice(5, 7))));
-      return `<li${extra ? ' class="extra"' : ""}><a href="${escape(read(p.path))}"${drill ? ` data-task="${drill}"` : ""}>${glyph}<span class="f-title">${escape(p.title)}${status}</span><span class="f-path">${escape(p.path)}</span></a></li>`;
+      return `<li${extra ? ' class="extra"' : ""}><a role="option" href="${escape(read(p.path))}"${drill ? ` data-task="${drill}"` : ""}>${glyph}<span class="f-title">${escape(p.title)}${status}</span><span class="f-path">${escape(p.path)}</span></a></li>`;
     })
     .join("");
+  // Places and settings, ahead of the pages. A setting shows once you type for it.
+  const next = view?.snap?.next;
+  const go = (href, label, words = "") => `<li data-words="${escape(words)}"><a role="option" href="${escape(href)}"><span class="mark blank" aria-hidden="true"></span><span class="f-title">${label}</span></a></li>`;
+  const act = (what, label, words) => `<li class="setting" data-words="${escape(words)}"><button type="button" role="option" data-do="${what}"><span class="mark blank" aria-hidden="true"></span><span class="f-title">${label}</span><span class="f-path">Setting</span></button></li>`;
+  const actions = [
+    next ? go(taskHref(course, next), `Continue with ${escape(isMock(next) ? lowerFirst(taskName(course, next)) : `drill ${next}: ${taskName(course, next)}`)}`, "next up resume") : "",
+    go("/", "Course map", "home dashboard progress modules"),
+    course.practice ? go("/practice", "Practice questions", "quiz review mock exam readiness") : "",
+    ...course.navLinks.map(({ path, label, section }) => go(read(path) + (section ? "#" + encodeURIComponent(section) : ""), escape(label))),
+    act("theme:light", "Theme: light", "display colour color paper day"),
+    act("theme:dark", "Theme: dark", "display colour color board night"),
+    act("theme:auto", "Theme: follow the system", "display colour color auto"),
+    act("text:small", "Text size: small", "display font type"),
+    act("text:medium", "Text size: medium", "display font type"),
+    act("text:large", "Text size: large", "display font type bigger"),
+    act("extras", "Show or hide material beyond the exam", "extras optional setting"),
+    act("keys", "Keyboard shortcuts", "keys help"),
+  ].join("");
   const commands = course.commandRecords?.length
-    ? `<section class="find-group" aria-labelledby="find-commands"><h3 id="find-commands">Commands</h3><ul id="commands" class="results">${commandRows(course)}</ul></section>`
+    ? `<section class="find-group" role="group" aria-labelledby="find-commands"><h3 id="find-commands">Commands</h3><ul id="commands" class="results" role="presentation">${commandRows(course)}</ul></section>`
     : "";
   return `<dialog id="finder" class="finder" aria-labelledby="find-label">
-  <div class="finder-bar"><label id="find-label" for="find">Find a command, lesson or drill</label>
-  <input id="find" type="search" placeholder="${escape(course.app.findHint ?? "Try a word, or a drill number such as 03")}" autocomplete="off" spellcheck="false" aria-describedby="find-help">
+  <div class="finder-bar">${icon("search")}<label id="find-label" for="find" class="vh">Find a command, lesson or drill</label>
+  <input id="find" type="search" role="combobox" aria-expanded="true" aria-controls="finder-results" aria-autocomplete="list" placeholder="${escape(course.app.findHint ?? "Try a word, or a drill number such as 03")}" autocomplete="off" spellcheck="false" aria-describedby="find-help">
   <button type="button" class="quiet" data-close>Close</button></div>
-  <p id="find-help" class="finder-help">Words can be in any order, and a typo or two is fine. <kbd>Enter</kbd> opens the top match; arrow keys move through the list.</p>
-  <div id="finder-results" class="finder-results">${commands}<section class="find-group" aria-labelledby="find-lessons"><h3 id="find-lessons">Lessons and drills</h3><ul id="results" class="results">${items}</ul></section></div>
+  <div id="finder-results" class="finder-results" role="listbox" aria-label="Matches">
+    <section class="find-group" role="group" aria-labelledby="find-go"><h3 id="find-go">Go to</h3><ul id="actions" class="results" role="presentation">${actions}</ul></section>
+    ${commands}<section class="find-group" role="group" aria-labelledby="find-lessons"><h3 id="find-lessons">Lessons and drills</h3><ul id="results" class="results" role="presentation">${items}</ul></section></div>
   <p id="empty" class="finder-empty" hidden>No match. Try another word, or a drill number such as 03.</p>
+  <p id="find-help" class="finder-help"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span class="finder-tip">Words in any order; a typo or two is fine.</span></p>
   <script type="application/json" id="command-data">${JSON.stringify(course.commandRecords ?? []).replace(/</g, "\\u003c")}</script>
 </dialog>`;
 };
@@ -359,19 +379,37 @@ export const welcome = (course, next = "/dashboard") => {
       <p>Set up your machine, then follow the course map at your own pace. The guide keeps optional material behind Extras.</p>`;
   const more = [["docs/00-roadmap.md", "Read the syllabus"], ["docs/80-exam-strategy.md", "How the exam works"]]
     .filter(([p]) => course.has(p))
-    .map(([p, t]) => anchor(p, t))
-    .join(" · ");
+    .map(([p, t]) => `<li>${anchor(p, t)}</li>`)
+    .join("");
+  // What the course holds, counted from course.yaml.
+  const core = course.modules.filter((m) => !isExtraModule(m)).flatMap((m) => m.core);
+  const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+  const drills = core.filter((id) => !isMock(id)).length;
+  const mocks = core.length - drills;
+  const facts = [count(course.modules.filter((m) => !isExtraModule(m)).length, "module"), count(drills, "graded drill"), mocks ? count(mocks, "mock exam") : ""]
+    .filter(Boolean)
+    .map((f) => `<span class="fact">${f}</span>`)
+    .join("");
   return `<div class="welcome">
-    <section class="hero welcome-hero">
-      <p class="welcome-kicker">Independent practice · ${escape(code)}</p>
+    <section class="welcome-hero">
+      <p class="welcome-kicker">Independent practice for ${escape(code)}</p>
       <h1>Welcome to your study guide</h1>
       ${intro}
-      <a class="button" href="${escape(next)}" data-welcome-continue>${label}</a>
+      <p class="drill-facts">${facts}</p>
+      <p class="run-row"><a class="button" href="${escape(next)}" data-welcome-continue>${label}</a></p>
+    </section>
+    <section class="welcome-how" aria-labelledby="how-title">
+      <h2 id="how-title">How a module goes</h2>
+      <ol class="welcome-steps">
+        <li><strong>Read</strong> the lessons. Each says what the exam asks and where it sets traps.</li>
+        <li><strong>Do</strong> the drill in your own editor and terminal, against its target time.</li>
+        <li><strong>Check</strong> your work. The checker grades what you built, and a pass is recorded.</li>
+      </ol>
     </section>
     <section class="welcome-setup" aria-labelledby="setup-title">
       <h2 id="setup-title">Set up your environment</h2>
       ${course.setup.length ? `<ul class="toolbox">${course.setup.map(({ path, label, section, env }) => `<li${env ? ` data-env="${escape(env)}"` : ""}>${anchor(path, label, section)}</li>`).join("")}</ul>` : "<p>This course needs nothing beyond the study app to start reading.</p>"}
-      ${more ? `<p>${more}</p>` : ""}
+      ${more ? `<ul class="toolbox welcome-more">${more}</ul>` : ""}
     </section>
   </div>`;
 };

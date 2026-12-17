@@ -3923,6 +3923,245 @@ button[aria-busy="true"]::before {
   }
 }
 
+/* ---------- Find: a palette for pages, commands and settings ---------- */
+.finder {
+  width: min(44rem, calc(100vw - 1.5rem));
+  max-height: min(42rem, calc(100dvh - 5rem));
+  margin: 4.5rem auto auto;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-l);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1.8rem 4rem -1.2rem rgb(0 0 0 / 0.5);
+  flex-direction: column;
+  overflow: hidden;
+}
+.finder[open] {
+  display: flex;
+}
+.finder::backdrop {
+  background: color-mix(in srgb, var(--sunk) 70%, transparent);
+  backdrop-filter: blur(2px);
+}
+.finder-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.7rem 0.55rem 1.1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.finder-bar .icon {
+  flex: none;
+  color: var(--ink-2);
+}
+/* The field is the dialog's own top edge: no box of its own. */
+.finder-bar input[type="search"],
+.finder-bar input[type="search"]:hover {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.5rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 1.1rem;
+  outline: 0;
+}
+.finder-bar:has(input:focus-visible) {
+  box-shadow: inset 0 -2px 0 var(--focus);
+}
+.finder-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.3rem 0.45rem 0.6rem;
+  scrollbar-width: thin;
+}
+.find-group h3 {
+  margin: 0.8rem 0.65rem 0.25rem;
+  font: 700 0.82rem/1.3 var(--sans);
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+.find-group[hidden] {
+  display: none;
+}
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.results [role="option"],
+.results [role="option"]:hover {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 0.7rem;
+  width: 100%;
+  padding: 0.42rem 0.65rem;
+  border: 0;
+  border-radius: var(--r-m);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  text-align: left;
+  text-decoration: none;
+  scroll-margin: 2.2rem 0 0.4rem;
+}
+/* The row Enter opens. */
+.results .active,
+.results .active:hover {
+  background: var(--accent-tint);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.results [role="option"]:focus-visible {
+  outline-offset: -3px;
+}
+.results .mark {
+  translate: 0 0.15em;
+}
+.f-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.f-path {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+/* A command: its title, the line to type, the manual, then what to remember and the trap. */
+.results li.cmd [role="option"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.12rem;
+  padding-block: 0.55rem;
+}
+.cmd-line {
+  font: 0.86rem/1.5 var(--mono);
+  color: var(--ink);
+  background: none;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.cmd-man,
+.cmd-trap {
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+.cmd-hook {
+  font-size: 0.86rem;
+}
+.cmd-trap b {
+  color: var(--accent);
+  font-weight: 700;
+}
+.finder-empty {
+  margin: 0;
+  padding: 1.4rem 1.1rem;
+  color: var(--ink-2);
+}
+.finder-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 1.2rem;
+  margin: 0;
+  padding: 0.5rem 1.1rem;
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: 0.8rem;
+  color: var(--ink-2);
+}
+.finder-tip {
+  margin-left: auto;
+}
+@media (max-width: 46rem) {
+  .finder {
+    margin-top: 0.75rem;
+    max-height: calc(100dvh - 1.5rem);
+  }
+  .f-path,
+  .finder-tip {
+    display: none;
+  }
+  .results [role="option"],
+  .results [role="option"]:hover {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-block: 0.6rem;
+  }
+}
+@media (hover: none) {
+  .finder-help {
+    display: none;
+  }
+}
+
+/* ---------- Welcome ---------- */
+.welcome {
+  max-width: 54rem;
+  padding-block: clamp(1rem, 4vw, 3rem) 1rem;
+}
+.welcome-kicker {
+  margin: 0 0 0.6rem;
+  font-weight: 650;
+  color: var(--accent);
+}
+.welcome-hero h1 {
+  margin: 0 0 1.2rem;
+  font-size: clamp(2.2rem, 6vw, 3.4rem);
+}
+.welcome-hero > p {
+  max-width: 62ch;
+}
+.welcome-hero > p:not([class]) {
+  font-size: 1.08rem;
+}
+.welcome-hero .drill-facts {
+  margin-top: 1.3rem;
+}
+.welcome-hero .run-row {
+  margin-top: 1.5rem;
+}
+.welcome :is(.welcome-how, .welcome-setup) {
+  margin-top: 3rem;
+  padding-top: 1.1rem;
+  border-top: 2px solid var(--rule-strong);
+}
+.welcome h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+/* Read, do, check: the order every module follows, so the steps are numbered. */
+.welcome-steps {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1.2rem 2.2rem;
+}
+.welcome-steps li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 2.4rem;
+}
+.welcome-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0.05rem;
+  font: 640 2.2rem/1 var(--display);
+  color: var(--accent);
+}
+.welcome-more {
+  margin-top: 0.9rem;
+}
+
 /* ---------- Motion that answers an action, and page-to-page continuity ---------- */
 @media (prefers-reduced-motion: no-preference) {
   /* A link to a section of this page glides there (study.js adds the class on such a click);
@@ -3958,6 +4197,16 @@ button[aria-busy="true"]::before {
     from {
       opacity: 0;
       translate: 0 0.8rem;
+    }
+  }
+  .finder[open],
+  .keys[open] {
+    animation: finder-in 0.16s var(--ease);
+  }
+  @keyframes finder-in {
+    from {
+      opacity: 0;
+      translate: 0 -0.5rem;
     }
   }
   @keyframes fade-in {
@@ -4036,135 +4285,102 @@ button[aria-busy="true"]::before {
   }
 }
 
-/* ---------- Not redesigned yet: the previous sheet, below everything above ---------- */
-@layer legacy {
-:root { --partial: var(--pass); --partial-text: var(--pass); --partial-tint: var(--pass-tint); --pass-text: var(--pass); --code-bar: var(--sunk); }
-
-.welcome {
-  max-width: 52rem;
-}
-.welcome-hero p {
-  max-width: 62ch;
-}
-.welcome-kicker {
-  color: var(--accent);
-  font-weight: 700;
-}
-.welcome-setup {
-  margin-top: 3rem;
-}
-
-/* ---------- Finder dialog ---------- */
-.finder {
-  width: min(42rem, calc(100vw - 2rem));
-  max-height: min(40rem, calc(100vh - 4rem));
-  margin: 8vh auto auto;
-  padding: 0;
-  border: 1px solid var(--rule-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 1.5rem 3rem -1rem rgb(10 20 30 / 0.35);
-  flex-direction: column;
-}
-.finder[open] {
-  display: flex;
-}
-.finder::backdrop {
-  background: rgb(10 20 30 / 0.45);
-}
-.finder-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.45rem 0.6rem;
-  align-items: center;
-  padding: 1rem 1rem 0.4rem;
-}
-.finder-bar label {
-  grid-column: 1 / -1;
-  font-weight: 700;
-}
-.finder-help {
-  margin: 0;
-  padding: 0 1rem 0.7rem;
-  font-size: 0.82rem;
-  color: var(--ink-2);
-  border-bottom: 1px solid var(--rule);
-}
-.results {
-  list-style: none;
-  margin: 0;
-  padding: 0.4rem;
-  overflow: auto;
-}
-.results a:hover,
-.results a:focus-visible {
-  background: var(--accent-tint);
-  outline-offset: -2px;
-}
-.results li:first-child:not([hidden]) a,
-.results .first a {
-  box-shadow: inset 3px 0 var(--accent);
-}
-.results .mark {
-  grid-row: span 2;
-  translate: 0 0.15em;
-}
-.f-title {
-  font-weight: 650;
-}
-.f-path {
-  grid-column: 2;
-  font: 0.78rem var(--mono);
-  color: var(--ink-2);
-}
-.finder-empty {
-  padding: 1rem;
-  margin: 0;
-  color: var(--ink-2);
-}
-.finder-results {
-  overflow: auto;
-  min-height: 0;
-}
-.find-group h3 {
-  margin: 0.7rem 0.9rem 0.2rem;
-  font: 700 0.8rem var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-2);
-}
-.find-group[hidden] {
-  display: none;
-}
-/* A command result: the title, the line to type, the man page, then the hook and the trap. */
-.results li.cmd a {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.15rem;
-  padding: 0.6rem 0.7rem;
-}
-.cmd-line {
-  font: 0.86rem var(--mono);
-  color: var(--ink);
-  background: none;
-  padding: 0;
-  overflow-wrap: anywhere;
-}
-.cmd-man {
-  font: 0.8rem var(--mono);
-  color: var(--ink-2);
-}
-.cmd-hook {
-  font-size: 0.84rem;
-  color: var(--ink);
-}
-.cmd-trap {
-  font-size: 0.8rem;
-  color: var(--ink-2);
-}
-.cmd-trap b {
-  color: var(--accent);
-  font-weight: 700;
-}
+/* ---------- Print: the text, on paper ---------- */
+@media print {
+  :root {
+    /* Paper, whatever the screen was set to. */
+    color-scheme: light !important;
+    --paper: #fff;
+    --surface: #fff;
+    --sunk: #f3f4f1;
+    --code-bg: #f6f7f4;
+  }
+  body {
+    font-size: 11pt;
+  }
+  .site,
+  .site-foot,
+  .skip,
+  .rail,
+  .pager,
+  .finder,
+  .keys,
+  .view-panel,
+  .code-tools,
+  .timer-pill,
+  .burst,
+  .console,
+  .run-row,
+  .plate-elsewhere,
+  .read-chip,
+  .lesson-end,
+  .record-line,
+  .extras-note,
+  .session-bar .quiet,
+  .mock-bar,
+  .mock-moves,
+  .mock-nav {
+    display: none !important;
+  }
+  main {
+    padding: 0;
+  }
+  .page,
+  .page.with-rail,
+  .page.toc-only {
+    display: block;
+  }
+  .page-head,
+  .reading {
+    max-width: none;
+  }
+  /* Nothing scrolls on paper: code wraps and tables take the page's width. */
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: visible;
+    max-height: none !important;
+    background: var(--code-bg) !important;
+  }
+  table {
+    display: table;
+    width: 100%;
+    overflow: visible;
+    background: none;
+  }
+  th {
+    white-space: normal;
+  }
+  pre,
+  blockquote,
+  tr,
+  img,
+  .plate,
+  .option {
+    break-inside: avoid;
+  }
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+  /* A link's address is no use folded into a word: print it after the words. */
+  .reading a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.85em;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+  /* Hints and solutions stay as the reader left them; an open one prints. */
+  .plate,
+  .actions,
+  .callout,
+  .quiz-card,
+  .reading details {
+    border-color: #999;
+    background: none;
+  }
+  .stamp {
+    display: none;
+  }
 }

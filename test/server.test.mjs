@@ -58,7 +58,7 @@ test('first home visit introduces the guide, then the dashboard and welcome page
   const welcome = await first.text();
   assert.match(first.headers.get('set-cookie'), /demo_welcome=1;.*HttpOnly/);
   assert.match(welcome, /Welcome to your study guide/);
-  assert.match(welcome, /Independent practice · DEMO-01/);
+  assert.match(welcome, /Independent practice for DEMO-01/);
   assert.match(welcome, /Prepare for Demo Certified Tool Builder/);
   assert.match(welcome, /href="\/read\/docs\/01-setup\.md"/);
   assert.match(welcome, /href="\/dashboard" data-welcome-continue>Open the study guide/);
