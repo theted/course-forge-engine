@@ -1,6 +1,6 @@
 {
   "name": "course-forge-engine",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Course-agnostic study app and drill harness for course-forge study courses. Courses install it from GitHub by version tag.",
