@@ -147,6 +147,10 @@ a {
 a:hover {
   text-decoration-color: currentColor;
 }
+::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;

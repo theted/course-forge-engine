@@ -216,6 +216,66 @@ up changes.
 mock, a question bank with a questions mock, and an extras module. Keep it passing. The lab and
 hands-on features are tested on throwaway courses in `test/lab.test.mjs`.
 
+## Design
+
+The study app is one hand-written style sheet (`study/public/study.css`) and two ES modules
+(`study.js`, `practice.js`); there is no build step and nothing loads from the network.
+
+**Direction: board and paper.** The dark theme is a slate board written in chalk: green-black
+slate, chalk white, yellow chalk for what comes next, green and pink chalk for pass and miss. The
+light theme is an exam paper written in ink: cool paper, blue-black ink, ballpoint-blue links, a
+yellow highlighter. Headings and figures are set in Besley (a Clarendon, the face of school books
+and exam papers), text in Atkinson Hyperlegible Next, code in Atkinson Hyperlegible Mono; all
+three are pinned `@fontsource-variable` packages served from `/assets/fonts/`.
+
+The rules the pages follow:
+
+- **Reading comes first.** The text column is 46rem wide; navigation sits beside it and can be
+  folded away (`m`). Code blocks and tables scroll sideways inside their own box, never the page.
+- **A status has a shape and a word**, never a colour alone: passed is a solid box with a tick,
+  a partial pass is half filled, up next is an outlined box with a dot, a miss is a cross.
+- **What is measured is drawn against its mark**: the course line on the home page, the pass
+  notch on every readiness bar and on a mock exam's score.
+- **One loud thing a screen**: the next task on the home page, the question in a practice session,
+  the clock in a mock exam.
+- **Motion answers the learner** (a check passing, a section opening) and stops under
+  `prefers-reduced-motion`.
+
+**Tokens** are custom properties at the top of `study.css`, each written once with
+`light-dark(paper value, board value)`. The theme follows the system; a choice in Display settings
+sets `data-theme` on `<html>` (kept in the `cf_theme` cookie and applied before the first paint by
+`theme.js`), which only switches `color-scheme`. Text size works the same way through `data-text`.
+
+| Token | For |
+| - | - |
+| `--paper`, `--surface`, `--sunk` | the page, a raised panel, a recessed strip |
+| `--ink`, `--ink-2` | text and quieter text |
+| `--rule`, `--rule-strong` | hairlines; borders of controls and status marks |
+| `--accent`, `--accent-tint`, `--hl-wash`, `--hl-line` | what comes next, exam traps, the highlighter stroke |
+| `--link`, `--focus` | links and the focus ring |
+| `--pass`, `--pass-tint`, `--miss`, `--miss-tint` | results (always with a shape or a word) |
+| `--action`, `--on-action` | the one main button of a screen |
+| `--code-bg`, `--code-ink`, `--syn-*` | code blocks and their highlighting |
+| `--display`, `--sans`, `--mono` | Besley, Atkinson Hyperlegible Next and Mono |
+| `--measure`, `--wide`, `--gutter`, `--bar` | text column, page width, side padding, header height |
+
+Every text and status pair meets WCAG AA in both themes; check a new colour before using it. The
+run console and the practice timer use the board's colours in both themes (`color-scheme: dark`
+on the element), because they are the terminal.
+
+**Preview and screenshots.** Serve the demo course from this checkout, then look at it in both
+themes and at phone width. The server reads the style sheet and scripts once at start: restart it
+after a change.
+
+```bash
+npm run demo:study -- --port 4310
+node scripts/screenshots.mjs http://127.0.0.1:4310 /tmp/shots   # needs Chromium; CHROME=... for another
+```
+
+The script writes `<page>-<theme>-<width>.png` for the demo's main pages (or the paths you
+name) at 1440 and 390 pixels. Tests in `test/server.test.mjs` pin the HTML that scripts and
+courses depend on; change them on purpose when the markup changes.
+
 ## Releasing
 
 1. Bump `version` in `package.json` (semver: a change courses must adapt to is a minor bump while
@@ -230,7 +290,8 @@ hands-on features are tested on throwaway courses in `test/lab.test.mjs`.
 | - | - |
 | `cli.mjs` | `bin/course`: progress, setup, check, selftest, audit, study, quiz, mock, reviews |
 | `lib/` | course.yaml loading, the harness, checker helpers (`assert.mjs`, `check.sh`, `claude.mjs`), the drill helpers (`util`, `pricing`, `run`, `claude-script`, `tool-schema`, `claude-code`), audit, selftest, progress, quizzes and mocks |
-| `study/` | the local study app (server, views, catalog of the course's own Git index) |
+| `study/` | the local study app (server, views, catalog of the course's own Git index); `study/public/` is what the browser loads (see Design) |
+| `scripts/` | the demo runner and the screenshot script (not installed) |
 | `migrations/` | course edits that `forge sync` runs between engine versions |
 | `examples/demo-course/` | the demo course (not installed into courses) |
 | `test/` | the unit tests (not installed) |
