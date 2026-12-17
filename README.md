@@ -94,7 +94,7 @@ against [the pricing page](https://platform.claude.com/docs/en/about-claude/pric
 | `CACHE_WRITE`, `BATCH_DISCOUNT` | cache-write multipliers `{ '5m': 1.25, '1h': 2 }`; 0.5 for the Batches API (stacks with caching) |
 | `promptTokens(usage)`, `priceTier(model, prompt)` | input + cache writes + cache reads; the `{ input, output }` price that applies to that prompt |
 | `costParts(model, usage, { batch })` | `{ inputUsd, cacheWriteUsd, cacheReadUsd, outputUsd, costUsd }`; `batch` defaults to `usage.service_tier === 'batch'` |
-| `costUsd(model, usage, { batch })` | what one response cost; throws for a model with no price |
+| `costUsd(model, usage, { batch, requests })` | what one response cost (or `requests` summed responses: the long-prompt tier then goes by the prompt per request); throws for a model with no price |
 
 ```js
 import { costUsd } from 'course-forge-engine/pricing';

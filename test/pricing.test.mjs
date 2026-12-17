@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BATCH_DISCOUNT, CACHE_WRITE, MODELS, PRICES_VERIFIED, costParts, costUsd, priceTier, promptTokens } from '../lib/pricing.mjs';
 import { PRICES } from '../lib/claude.mjs';
+import { approx } from '../lib/util.mjs';
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ≠ ${b}`);
 
@@ -65,4 +66,11 @@ test('costParts splits a cost the way a bill does, and adds up to costUsd', () =
   close(p.outputUsd, 400 * 20 / 1e6);
   close(p.costUsd, costUsd('claude-opus-5-5', usage));
   close(costParts('claude-opus-5-5', usage, { batch: true }).costUsd, p.costUsd / 2);
+});
+
+test('requests: summed usage picks the long-prompt tier by the prompt per request', () => {
+  const day = { input_tokens: 3_000_000, output_tokens: 300_000 }; // 100 requests of 30K tokens
+  assert.ok(approx(costUsd('claude-haiku-5-5', day, { requests: 100 }), (3_000_000 * 0.1 + 300_000 * 0.5) / 1e6));
+  assert.ok(approx(costUsd('claude-haiku-5-5', day), (3_000_000 * 0.5 + 300_000 * 2.5) / 1e6), 'without it the sum counts as one long prompt');
+  assert.ok(approx(costParts('claude-haiku-5-5', day, { requests: 100 }).costUsd, costUsd('claude-haiku-5-5', day, { requests: 100 })));
 });
