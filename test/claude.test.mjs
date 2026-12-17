@@ -22,7 +22,11 @@ test('the replay key ignores key order and undefined fields', () => {
 
 test('costs: the estimate is pessimistic, usage is exact, unknown models have no price', () => {
   assert.ok(estimateUsd(REQUEST) >= usageUsd('claude-haiku-5-5', { input_tokens: 20, output_tokens: 100 }));
-  assert.equal(usageUsd('claude-haiku-5-5', { input_tokens: 1e6, output_tokens: 1e6 }), 0.6);
+  assert.equal(usageUsd('claude-haiku-5-5', { input_tokens: 1e5, output_tokens: 1e6 }), 0.51);
+  // Over 100K prompt tokens Haiku 5.5 bills at its long-context price ($0.50 / $2.50).
+  assert.equal(usageUsd('claude-haiku-5-5', { input_tokens: 1e6, output_tokens: 1e6 }), 3);
+  // Cache reads bill at the model's cache-hit price, not the input price.
+  assert.equal(usageUsd('claude-sonnet-5-5', { input_tokens: 0, cache_read_input_tokens: 1e6, output_tokens: 0 }), 0.1);
   assert.equal(estimateUsd({ ...REQUEST, model: 'claude-haiku-4-5' }), null);
 });
 
