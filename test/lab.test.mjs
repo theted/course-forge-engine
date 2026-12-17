@@ -152,6 +152,16 @@ test('check, setup and reset all run in the lab, and a pass there is recorded as
   assert.ok(!(await exists(join(root, '.lab/state/enabled-01'))));
 });
 
+test('a host drill checked on this machine in a course with a lab: requires_* SKIP lines say how to use the lab', async t => {
+  const root = await labCourse(t);
+  await writeFile(join(root, 'drills/checks/02.sh'), 'requires_cmd no-such-tool-for-this-test || exit 0\ncheck "02 is running" test -f "$STATE/runtime-02"\n');
+  const env = { COURSE_PROGRESS: join(root, 'progress.tsv') };
+  const local = cli(root, ['check', '02'], { ...env, COURSE_LOCAL: '1' });
+  assert.match(local.stdout, /SKIP needs 'no-such-tool-for-this-test' on this host\. Run bin\/course check 02 without COURSE_LOCAL=1, so it runs in the lab/);
+  const inLab = cli(root, ['check', '02'], env);
+  assert.match(inLab.stdout, /SKIP needs 'no-such-tool-for-this-test' on this host$/m, 'in the lab itself there is nothing to add');
+});
+
 test('selftest --host runs host drills in order in the lab, then reboots it and re-checks what must persist', async t => {
   const root = await labCourse(t);
   const course = await loadCourse(root);

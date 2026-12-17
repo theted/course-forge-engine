@@ -8,6 +8,7 @@
 # The harness sets:
 #   COURSE_ROOT  the course repository     WORK   the learner's workspace for this drill
 #   COURSE_LIB   this directory            DRILL  the drill id, e.g. 03
+#   COURSE_LAB   the lab's environment, for a host drill of a course with a lab run on this machine
 # Course-specific helpers belong in drills/lib-course.sh, never here (this file is the engine's).
 
 : "${COURSE_ROOT:?run checkers through bin/course check}"
@@ -41,24 +42,33 @@ eventually() { local secs="$1"; shift; local _; for _ in $(seq 1 "$secs"); do "$
 
 is_linux() { [ "$(uname -s)" = Linux ]; }
 
+# When the course has a lab and this host drill runs on this machine anyway (COURSE_LOCAL=1), the
+# harness sets COURSE_LAB to the lab's environment, and a SKIP for something this machine lacks says
+# how to run the check in the lab instead.
+_lab_hint() {
+  [ -n "${COURSE_LAB:-}" ] || return 0
+  printf '. Run bin/course check %s without COURSE_LOCAL=1, so it runs in the %s' "${1:-${DRILL:-NN}}" "$COURSE_LAB"
+}
+
 # Use at the top of a checker: `requires_cmd jq || exit 0`. A SKIP never counts as a pass.
 requires_cmd() {
   command -v "$1" >/dev/null 2>&1 && return 0
-  skip "needs '$1' on this host${2:+ ($2)}"
+  skip "needs '$1' on this host${2:+ ($2)}$(_lab_hint)"
   return 1
 }
 
+# `requires_linux || return` (an optional drill id goes into the lab hint; default $DRILL).
 requires_linux() {
   is_linux && return 0
-  skip "needs Linux"
+  skip "needs Linux$(_lab_hint "${1:-}")"
   return 1
 }
 
 requires_systemd() {
-  requires_linux || return 1
+  requires_linux "${1:-}" || return 1
   systemctl --user is-system-running >/dev/null 2>&1 && return 0
   [ "$(systemctl --user is-system-running 2>/dev/null)" = degraded ] && return 0
-  skip "needs a systemd user session"
+  skip "needs a systemd user session$(_lab_hint "${1:-}")"
   return 1
 }
 

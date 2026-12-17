@@ -39,6 +39,11 @@ fails, the solution passes, mutants fail), then reboots the lab and re-checks th
 `persist: true`. `bin/course reset all --yes` runs the reset script; `bin/course progress import
 FILE` merges records written elsewhere (`-` reads stdin).
 
+When a host drill runs on this machine anyway (`COURSE_LOCAL=1`), the harness sets `COURSE_LAB` to
+the lab's `env`, and `check.sh`'s `requires_cmd`, `requires_linux [NN]` and `requires_systemd [NN]`
+end their SKIP line with how to use the lab: `needs Linux. Run bin/course check 04 without
+COURSE_LOCAL=1, so it runs in the lab`. A course no longer needs its own copies for that hint.
+
 ## Working on the engine
 
 ```bash
