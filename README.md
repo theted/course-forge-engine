@@ -15,7 +15,8 @@ A course's `package.json` pins a tag:
 `npm ci` in the course installs it (this repo is public, so no credentials are needed). Then:
 - `bin/course` runs `node_modules/course-forge-engine/cli.mjs`;
 - JavaScript checkers import `course-forge-engine/assert` (and `course-forge-engine/claude` for
-  claude-api drills); bash checkers get `$COURSE_LIB/check.sh` from the harness;
+  claude-api drills), plus the [drill helpers](#drill-helpers) they need; bash checkers get
+  `$COURSE_LIB/check.sh` from the harness;
 - `package-lock.json` pins the exact commit, so every machine and CI run the same engine.
 
 ## Hands-on courses and labs
@@ -43,6 +44,157 @@ When a host drill runs on this machine anyway (`COURSE_LOCAL=1`), the harness se
 the lab's `env`, and `check.sh`'s `requires_cmd`, `requires_linux [NN]` and `requires_systemd [NN]`
 end their SKIP line with how to use the lab: `needs Linux. Run bin/course check 04 without
 COURSE_LOCAL=1, so it runs in the lab`. A course no longer needs its own copies for that hint.
+
+## Drill helpers
+
+Since 0.5.0 the helpers that the Claude courses' drills had each grown in `drills/lib-course.mjs`
+live here, one module per job, each with its own export and tests in `test/`. Modules marked
+*checker* print check lines, so they need the harness environment (`WORK`, `COURSE_ROOT`) and load
+`course-forge-engine/assert` when first called; everything else works anywhere, including fixture
+generators run from `setup.sh` and scripts the learner runs.
+
+`schemaErrors()` in `course-forge-engine/assert` validates `format` too (`date`, `date-time`,
+`email`, `uuid`, `duration`, ... through ajv-formats), and an unknown format no longer prints a
+warning into checker output.
+
+### `course-forge-engine/util`: numbers, text, statistics, files
+
+Pure helpers; nothing here imports `assert` or reads the environment at import time.
+
+| Function | Does |
+| - | - |
+| `seeded(seed = 1)` | a deterministic `() => number` in [0, 1) (mulberry32), the same sequence as the courses' copies |
+| `fakeClock(start)` | `{ now(), sleep(ms), advance(ms), sleeps }`: time that moves only when the code under test sleeps |
+| `within(ms, promise, what)` | the promise's value, or a rejection naming `what` when it hangs |
+| `percentile(values, p)` / `nearestRank` | nearest-rank percentile (does not sort the input in place) |
+| `weightedPercentile(rows, p)` | percentile of `[value, weight]` rows |
+| `approx(a, b, { rel, abs })` | equal within 0.5 % (default) |
+| `confusion(rows, { actual, predicted })`, `kappa(rows, { a, b })` | confusion counts; Cohen's kappa `{ kappa, observed, expected }` |
+| `show(value, max)`, `sentences(text)`, `estimateTokens(value)` | a short printable value, sentence count, a rough token count (chars / 4) |
+| `frontmatter(text)` | `{ meta, body, error }`; never throws on broken YAML |
+| `readJsonl(path, { base })` | the parsed lines of a JSONL file (relative to `WORK`, else the cwd) |
+| `parseYaml`, `stringifyYaml` | the `yaml` package's `parse` and `stringify` |
+
+```js
+import { seeded, percentile, approx } from 'course-forge-engine/util';
+const rand = seeded(42);
+const latencies = Array.from({ length: 100 }, () => 100 + rand() * 900);
+if (!approx(percentile(latencies, 95), reported.p95)) throw fail(`p95 is ${percentile(latencies, 95)}`);
+```
+
+### `course-forge-engine/pricing`: Claude API prices
+
+One table for the engine's spend caps and for drills that price usage, checked on 2026-12-17
+against [the pricing page](https://platform.claude.com/docs/en/about-claude/pricing)
+(`PRICES_VERIFIED`, `PRICING_SOURCE`).
+
+| Export | Is |
+| - | - |
+| `MODELS` | per model id: `input`, `output` (USD per million tokens), `cacheRead` (multiplier, 0.1), `minCache` (512), `tier`; Haiku 5.5 also has `longPrompt: { above: 100000, input, output }` |
+| `CACHE_WRITE`, `BATCH_DISCOUNT` | cache-write multipliers `{ '5m': 1.25, '1h': 2 }`; 0.5 for the Batches API (stacks with caching) |
+| `promptTokens(usage)`, `priceTier(model, prompt)` | input + cache writes + cache reads; the `{ input, output }` price that applies to that prompt |
+| `costParts(model, usage, { batch })` | `{ inputUsd, cacheWriteUsd, cacheReadUsd, outputUsd, costUsd }`; `batch` defaults to `usage.service_tier === 'batch'` |
+| `costUsd(model, usage, { batch })` | what one response cost; throws for a model with no price |
+
+```js
+import { costUsd } from 'course-forge-engine/pricing';
+costUsd('claude-sonnet-5-5', { input_tokens: 2000, output_tokens: 500, cache_read_input_tokens: 50000 });
+```
+
+`course-forge-engine/claude` reads its prices from here; `usageUsd()` now counts cache writes,
+cache reads, batch and Haiku's long-prompt price.
+
+### `course-forge-engine/run`: running the learner's code
+
+| Function | Does |
+| - | - |
+| `loadModule(name, names)` *checker* | imports `name.ts`, `.mts`, `.mjs` or `.js` from WORK and checks it exports `names`: one PASS/FAIL line, the module or undefined |
+| `workFile(name)`, `freshImport(name)`, `EXTENSIONS` | the learner's file for a module name; a re-import that skips the module cache |
+| `runGroup(cmd, args, { cwd, env, timeout, input, replaceEnv })` | `{ code, stdout, stderr, timedOut }`; kills the whole process group on timeout |
+| `callInNewProcess(file, fn, args, opts)`, `mapInNewProcess(file, fn, argsList, opts)` | call an export in a fresh Node process (cwd WORK) and resolve its result through JSON (throws with its error or on timeout), so module state, a hang or `process.exit` stay out of the checker |
+| `standIn(dir, name, source)` | write an executable Node stand-in for a command the learner's script calls (put `dir` first on `PATH`) |
+| `freePort()`, `waitForPort(port, ms)` | a free localhost port; wait until something listens |
+
+```js
+import { loadModule, workFile, callInNewProcess } from 'course-forge-engine/run';
+const mod = await loadModule('retry', ['withRetry']);
+if (!mod) process.exit(0);
+const delays = await callInNewProcess(await workFile('retry'), 'backoffDelays', [5], { timeout: 5000 });
+```
+
+### `course-forge-engine/claude-script`: a scripted Claude
+
+A stand-in for `client.messages` so a checker can drive the learner's agent loop offline, free and
+the same every time. Shapes follow the Messages API, streaming, refusal and error docs.
+
+| Function | Does |
+| - | - |
+| `text`, `toolUse(name, input, id)`, `thinking(text, signature)` | content blocks |
+| `usage({ input, output, cacheRead, cacheWrite, cacheWrite1h, serviceTier })` | a usage object |
+| `reply(content, stopReason, { model, usage, stopDetails, id })`, `endTurn(text)`, `refusal(category, { partial, explanation })` | whole responses (`stop_reason` defaults from the content) |
+| `scriptedClient(script, { onFunction, stream })` | `{ client, requests, functions, exhausted }`: each step is a response, an Error to throw, or `(request, i) => step`; `client.messages.create` (with `stream: true`) and `client.messages.stream()` both work |
+| `streamEvents(message, { chunk, ping, extra })`, `errorEvent`, `asStream`, `messageFromEvents` | SSE event sequences and back |
+| `apiError(status, { type, retryAfter, shouldRetry, requestId })`, `connectionError()` | the course's own `@anthropic-ai/sdk` error classes (found from WORK or COURSE_ROOT, so the learner's `instanceof` works), else plain Errors with the same fields |
+| `systemText`/`systemOf`, `requestText`, `lastUserText`, `lastToolResults`, `toolResultText`, `blocksText`, `textOf`, `functionPath` | read what the learner sent |
+
+```js
+import { scriptedClient, reply, toolUse, endTurn, apiError, lastToolResults } from 'course-forge-engine/claude-script';
+const model = scriptedClient([
+  reply([toolUse('get_order', { id: 'ORD-1' })]),
+  apiError(529),
+  endTurn('Shipped on Monday.'),
+]);
+await mod.answer(model.client, 'Where is ORD-1?');
+lastToolResults(model.requests.at(-1));   // the tool_result blocks the code sent back
+```
+
+### `course-forge-engine/tool-schema`: tools, schemas and MCP
+
+| Function | Does |
+| - | - |
+| `loadTools(file, names, desc)` *checker* | one check: `file` in WORK is a JSON array holding exactly the tools `names`; resolves `{ name: tool }` or undefined |
+| `objectSchema(name, tool)` *checker* | checks `input_schema` is a valid object schema; returns it |
+| `schemaCases(label, schema)` *checker* | `{ accepts(input, why), rejects(input, why) }`, one check line each, titled `<label> accepts {city:"Oslo"} (<why>)` |
+| `strictProblems(schema)` | why strict tool use / structured outputs would refuse a schema: unsupported keywords and formats, complex enums, external or recursive `$ref`, `allOf` limits, unsupported regex; also counts optional and union-typed parameters |
+| `strictRequestProblems(request)` | the same across a request's strict tools and `output_config.format`, against `STRICT_LIMITS` (20 strict tools, 24 optional, 16 union-typed parameters) |
+| `startServer(base, { timeout })` *checker* | starts the learner's MCP server over stdio (SKIP without `@modelcontextprotocol/sdk`) |
+| `resultText(result)`, `resultData(result)` | an MCP tool result's text; its structured content or parsed JSON |
+
+```js
+import { strictProblems } from 'course-forge-engine/tool-schema';
+const { problems, optional } = strictProblems(tool.input_schema);
+if (problems.length) throw fail(problems.join('; '));
+```
+
+### `course-forge-engine/claude-code`: Claude Code's rules as code
+
+Permission rules, settings layers, rule-file `paths`, hook matchers and `if` filters, and what a
+PreToolUse hook's exit code and JSON decide, written from the
+[permissions](https://code.claude.com/docs/en/permissions),
+[settings](https://code.claude.com/docs/en/settings), [hooks](https://code.claude.com/docs/en/hooks),
+[memory](https://code.claude.com/docs/en/memory) and
+[Agent SDK hooks](https://code.claude.com/docs/en/agent-sdk/hooks) docs (checked 2026-12-17).
+
+| Function | Does |
+| - | - |
+| `decide(call, layers, { cwd, projectDir, home })` | `{ decision, rule, file, source, why }` for one tool call against every settings layer: deny, then ask, then allow; compound commands, wrappers, read-only commands, `!` negations |
+| `ruleMatches(rule, call, { kind })`, `findRule(rules, call, { kind })` | one rule; the first matching rule of a list |
+| `parseRule`, `toolList`, `bashSpecMatches`, `parseCommand`/`subcommands`, `stripWrappers`, `readOnlyCommand`, `hasExpansion` | the pieces: `Tool(spec)`, `*` wildcards, splitting on `&&`, `;`, `|`, ..., `timeout`/`nice`/`env VAR=` stripping |
+| `pathMatch(spec, file, ctx)`, `filePatternMatches` | Read/Edit path rules: `//`, `~/`, `/` and relative anchors, `**`, `dir/` rules |
+| `effective(layers, key)`, `SETTINGS_PRECEDENCE` | a setting's value from the highest-precedence layer |
+| `expandBraces`, `globRegExp`, `expandPaths`, `pathsMatch`, `ruleGlobMatches`, `pathsList`, `ruleScope(text)` | `.claude/rules/*.md` `paths:` globs, brace limits, frontmatter |
+| `MODEL_ALIASES`, `PINNED_MODELS`, `modelKind(id)` | model setting values |
+| `matcherMatches`, `MATCHER_FIELD`, `IF_EVENTS`, `ifMatches`, `hookHandlers(settings, event, input)` | which hook handlers fire for an event |
+| `runHandler`, `preToolUseOutcome(result, { onFailure })`, `hookOutcome`, `simulatePreToolUse(settings, call, { projectDir })` | run the learner's hook commands and read the outcome: exit 2, JSON `permissionDecision`, timeouts, `onFailure` |
+| `runSdkHooks`, `sdkPreToolUse`, `sdkStop` | the same for Agent SDK callback hooks |
+
+```js
+import { decide, simulatePreToolUse } from 'course-forge-engine/claude-code';
+const layers = [{ source: 'project', file: '.claude/settings.json', settings: await readJson('.claude/settings.json') }];
+decide({ tool: 'Bash', command: 'npm test && git push --force' }, layers);   // { decision: 'deny', rule: 'Bash(git push --force*)', ... }
+const out = await simulatePreToolUse(settings, { tool_name: 'Bash', tool_input: { command: 'rm -rf build' } }, { projectDir: process.env.WORK });
+out.blocked;   // true when a hook blocked it (exit 2, or permissionDecision "deny")
+```
 
 ## Working on the engine
 
@@ -77,7 +229,7 @@ hands-on features are tested on throwaway courses in `test/lab.test.mjs`.
 | Path | What |
 | - | - |
 | `cli.mjs` | `bin/course`: progress, setup, check, selftest, audit, study, quiz, mock, reviews |
-| `lib/` | course.yaml loading, the harness, checker helpers (`assert.mjs`, `check.sh`, `claude.mjs`), audit, selftest, progress, quizzes and mocks |
+| `lib/` | course.yaml loading, the harness, checker helpers (`assert.mjs`, `check.sh`, `claude.mjs`), the drill helpers (`util`, `pricing`, `run`, `claude-script`, `tool-schema`, `claude-code`), audit, selftest, progress, quizzes and mocks |
 | `study/` | the local study app (server, views, catalog of the course's own Git index) |
 | `migrations/` | course edits that `forge sync` runs between engine versions |
 | `examples/demo-course/` | the demo course (not installed into courses) |
