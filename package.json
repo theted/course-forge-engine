@@ -20,6 +20,7 @@
     "./claude-script": "./lib/claude-script.mjs",
     "./pricing": "./lib/pricing.mjs",
     "./run": "./lib/run.mjs",
+    "./tool-schema": "./lib/tool-schema.mjs",
     "./util": "./lib/util.mjs",
     "./cli.mjs": "./cli.mjs",
     "./lib/*": "./lib/*",
