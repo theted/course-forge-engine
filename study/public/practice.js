@@ -1,15 +1,17 @@
 // Question practice in the browser: spaced review sessions, timed mock exams, readiness per domain,
 // and export/import of answers. The page carries the bank as JSON (#bank); answers are kept in
 // localStorage, and on the local app also sent to this machine's answer log.
-import { isCorrect, isDue, mergeEvents, newEvent, practiceSet, readiness, reviewPool, reviewState, scoreForm, shuffle } from "/assets/practice.mjs";
+import { activity, isCorrect, isDue, mergeEvents, newEvent, practiceSet, readiness, reviewPool, reviewState, scoreForm, shuffle } from "/assets/practice.mjs";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const DAY = 86_400_000;
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"];
+const LETTERS = "ABCDEFGH";
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 // Builds an element. Text children are text; only fields the server rendered and sanitised use html.
-function el(tag, attrs = {}, ...children) {
+const el = (tag, attrs = {}, ...children) => {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v === null || v === undefined || v === false) continue;
@@ -20,21 +22,18 @@ function el(tag, attrs = {}, ...children) {
   }
   for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) node.append(c);
   return node;
-}
+};
 
 const day = (ts) => new Date(ts).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-function when(ts, now = Date.now()) {
+const when = (ts, now = Date.now()) => {
   const days = Math.round((ts - now) / DAY);
   if (ts <= now) return "now";
   if (days <= 0) return "later today";
   if (days === 1) return "tomorrow";
   return days < 14 ? `in ${days} days` : `on ${day(ts)}`;
-}
+};
 
-const bankNode = document.getElementById("bank");
-if (bankNode) start(JSON.parse(bankNode.textContent));
-
-function start(bank) {
+const start = (bank) => {
   const key = `cf.${bank.slug}.reviews`;
   const historyKey = `cf.${bank.slug}.mocks`;
   const csrf = $("meta[name=study-csrf]")?.content ?? "";
@@ -61,54 +60,68 @@ function start(bank) {
   let events = mergeEvents(bank.events, storage.get(key, []));
   storage.set(key, events);
 
-  async function send(list) {
+  const send = async (list) => {
     if (!bank.save || !list.length) return;
     try {
       await fetch(bank.save, { method: "POST", headers: { "content-type": "application/json", "x-study-csrf": csrf }, body: JSON.stringify({ events: list }) });
     } catch {
       // Kept in this browser; the next page load offers them again.
     }
-  }
+  };
   // Answers this browser holds that the machine's log lacks, such as ones given while offline.
   if (bank.save) {
     const known = new Set(bank.events.map((e) => e.eid));
     send(events.filter((e) => !known.has(e.eid) && byId.has(e.qid)));
   }
-  function record(list) {
+  const record = (list) => {
     events = mergeEvents(events, list);
     if (!storage.set(key, events)) status("This browser could not save your answers (storage is full or blocked). Export them to keep them.");
     send(list);
     summary();
-  }
+  };
   const states = () => reviewState(events, questions);
   const status = (text) => {
     const p = $("[data-io-status]");
     if (p) p.textContent = text;
   };
 
-  // Due count, readiness per domain, and where to practise next.
-  function summary() {
+  // A measure against its mark: the share right on the last try, the share missed, and (as a
+  // notch) the pass mark. Widths are set through the CSSOM, which the page's CSP allows.
+  const meter = (right, wrong, { notch = bank.exam?.passing?.raw, grow = false } = {}) => {
+    const part = (cls, share) => {
+      const span = el("span", { class: cls });
+      const width = `${Math.round(share * 1000) / 10}%`;
+      if (grow) requestAnimationFrame(() => requestAnimationFrame(() => (span.style.width = width)));
+      else span.style.width = width;
+      return span;
+    };
+    const mark = notch ? el("span", { class: "meter-notch" }) : null;
+    if (mark) mark.style.left = `${notch * 100}%`;
+    return el("span", { class: "meter", "aria-hidden": "true" }, part("meter-right", right), part("meter-wrong", wrong), mark);
+  };
+
+  // Due count, readiness per domain, days practised, and where to practise next.
+  const summary = () => {
     const st = states();
     const pool = reviewPool(questions, st);
     const due = pool.filter((q) => isDue(st.get(q.id))).length;
     const seen = pool.filter((q) => st.get(q.id).seen);
     const next = Math.min(...seen.map((q) => st.get(q.id).due));
     for (const p of $$("[data-due-line]"))
-      p.textContent = due && seen.length
-        ? `${due} of ${pool.length} questions are due now.`
-        : seen.length
-          ? `Nothing is due right now. The next review is ${when(next)}.`
-          : `${pool.length} questions to practise. None answered yet.`;
+      p.replaceChildren(
+        ...(due && seen.length
+          ? [el("strong", { text: String(due) }), ` of ${pool.length} questions are due now.`]
+          : seen.length
+            ? [`Nothing is due right now. The next review is ${when(next)}.`]
+            : [el("strong", { text: String(pool.length) }), " questions to practise. None answered yet."]),
+      );
     const { rows, recommend } = readiness(bank.domains, pool, st);
     for (const list of $$("[data-ready-rows]")) {
-      list.replaceChildren(...rows.map((r) => {
-        const bar = el("span", { class: "ready-fill" });
-        bar.style.width = `${Math.round(r.accuracy * (r.total ? r.seen / r.total : 0) * 100)}%`;
-        return el("li", { class: "ready-row" },
-          el("span", { class: "ready-name" }, el("strong", { text: r.name }), ` · ${r.weight}% of the exam`),
-          el("span", { class: "ready-bar", "aria-hidden": "true" }, bar),
-          el("span", { class: "ready-text", text: r.seen ? `${r.seen} of ${r.total} seen, ${r.right} right on the last try` : `${r.total} questions, none answered yet` }));
-      }));
+      list.replaceChildren(...rows.filter((r) => r.total).map((r) =>
+        el("li", { class: "ready-row" },
+          el("span", { class: "ready-name" }, el("strong", { text: r.name }), el("span", { class: "ready-weight", text: `${r.weight}% of the exam` })),
+          meter(r.right / r.total, (r.seen - r.right) / r.total),
+          el("span", { class: "ready-text", text: r.seen ? `${r.seen} of ${r.total} seen, ${r.right} right on the last try` : `${plural(r.total, "question")}, none answered yet` }))));
     }
     const domain = bank.domains.find((d) => d.id === recommend);
     for (const p of $$("[data-recommend]")) {
@@ -119,147 +132,224 @@ function start(bank) {
       if ($("[data-practice]")) parts.push(el("button", { type: "button", class: "linkish", "data-practise-domain": domain.id, text: "Practise this domain" }));
       p.replaceChildren(...parts);
     }
-    status(`${events.length} answer${events.length === 1 ? "" : "s"} in this browser${bank.save ? ", also kept on this machine" : ""}.`);
+    // Days practised: a square a day, filled when it has answers, and the run in words.
+    const days = activity(events);
+    for (const p of $$("[data-streak]")) {
+      const box = p.closest("[data-streak-box]") ?? p;
+      box.hidden = !events.length;
+      p.hidden = !events.length;
+      if (!events.length) continue;
+      const words =
+        days.streak >= 2
+          ? [el("strong", { text: `${days.streak} days in a row` }), days.today ? "." : ". Practise today to keep it going."]
+          : days.today
+            ? [el("strong", { text: "Practised today" }), `, and on ${days.active} of the last 14 days.`]
+            : [`Practised on ${days.active} of the last 14 days. `, el("strong", { text: "Not yet today." })];
+      p.replaceChildren(
+        el("span", { class: "days", "aria-hidden": "true" }, days.days.map((d, i) => el("span", { class: `day${d.count ? " on" : ""}${i === days.days.length - 1 ? " today" : ""}` }))),
+        el("span", { class: "streak-words" }, ...words));
+    }
+    status(`${plural(events.length, "answer")} so far.`);
     for (const span of $$("[data-mock-last]")) {
       const last = storage.get(historyKey, []).filter((h) => h.id === span.dataset.mockLast).at(-1);
       span.textContent = last ? `Last attempt: ${Math.round(last.raw * 100)}% on ${day(last.ts)}${last.scaled ? ` (estimated ${last.scaled})` : ""}${last.passed ? ", passed" : ""}.` : "";
     }
-  }
+  };
 
-  // One question: stem, scenario, and options as native radio buttons or checkboxes.
-  function questionView(q, order, { header, chosen = [], onChange, scenarioOpen = true }) {
+  // One question: stem, scenario, and options as native radio buttons or checkboxes, each with
+  // a letter (its key).
+  const questionView = (q, order, { meta = [], chosen = [], onChange, scenarioOpen = true }) => {
     const multi = q.select > 1;
-    const fields = el("fieldset", { class: "options" }, el("legend", { text: multi ? `Choose ${WORDS[q.select] ?? q.select}` : "Choose one" }));
-    for (const o of order) {
+    const fields = el("fieldset", { class: `options${multi ? " multi" : ""}` }, el("legend", { text: multi ? `Choose ${WORDS[q.select] ?? q.select}` : "Choose one" }));
+    order.forEach((o, n) => {
       const input = el("input", { type: multi ? "checkbox" : "radio", name: `q-${q.id}`, value: o.id });
       input.checked = chosen.includes(o.id);
-      fields.append(el("label", { class: "option", "data-option": o.id }, input, el("span", { class: "option-text", html: o.html })));
-    }
+      fields.append(el("label", { class: "option", "data-option": o.id }, input, el("span", { class: "option-key", "aria-hidden": "true", text: LETTERS[n] ?? "" }), el("span", { class: "option-text", html: o.html })));
+    });
     fields.addEventListener("change", () => onChange?.($$("input:checked", fields).map((i) => i.value)));
     const scenario = q.scenario && bank.scenarios[q.scenario];
     // replaceChildren() would print a null as the text "null": only real nodes go back.
     return [
-      header ? el("p", { class: "q-meta", text: header }) : null,
-      scenario ? el("details", { class: "scenario", open: scenarioOpen }, el("summary", { text: scenario.title }), el("div", { class: "scenario-body", html: scenario.html.replace(/^\s*<h1\b[\s\S]*?<\/h1>/, "") })) : null,
+      meta.length ? el("p", { class: "q-meta" }, meta.filter(Boolean).map((text) => el("span", { text }))) : null,
+      scenario ? el("details", { class: "scenario", open: scenarioOpen }, el("summary", {}, el("span", { class: "scenario-word", text: "Scenario" }), scenario.title), el("div", { class: "scenario-body", html: scenario.html.replace(/^\s*<h1\b[\s\S]*?<\/h1>/, "") })) : null,
       el("div", { class: "stem", html: q.stem }),
       fields,
     ].filter(Boolean);
-  }
+  };
 
   // After an answer: each option says why it is right or wrong, then the lesson and the sources.
-  function explain(q, card, chosen) {
+  const explain = (q, card, chosen) => {
     for (const label of $$("[data-option]", card)) {
       const o = q.options.find((x) => x.id === label.dataset.option);
-      label.classList.add(o.correct ? "is-correct" : chosen.includes(o.id) ? "is-wrong" : "is-other");
+      const picked = chosen.includes(o.id);
+      label.classList.add(o.correct ? "is-correct" : picked ? "is-wrong" : "is-other");
       $("input", label).disabled = true;
-      label.append(el("span", { class: "why" }, el("strong", { text: o.correct ? "Right: " : chosen.includes(o.id) ? "Your answer: " : "" }), el("span", { html: o.why })));
+      const tag = o.correct ? (picked ? "Right, and your answer" : "Right answer") : picked ? "Your answer" : "";
+      label.append(el("span", { class: "why" }, tag ? el("strong", { class: "why-tag", text: tag }) : null, el("span", { html: o.why })));
     }
     const more = el("div", { class: "explain" });
-    if (q.trap) more.append(el("p", { class: "trap" }, el("strong", { text: "Exam trap: " }), el("span", { html: q.trap })));
-    if (q.apiDrift) more.append(el("p", { class: "drift" }, el("strong", { text: "API drift: " }), el("span", { html: q.apiDrift })));
-    if (q.lessonUrl) more.append(el("p", {}, el("span", { text: "Read: " }), el("a", { href: q.lessonUrl, text: q.lessonLabel })));
+    if (q.trap) more.append(el("p", { class: "callout trap" }, el("strong", { text: "Exam trap: " }), el("span", { html: q.trap })));
+    if (q.apiDrift) more.append(el("p", { class: "callout note" }, el("strong", { text: "API drift: " }), el("span", { html: q.apiDrift })));
+    if (q.lessonUrl) more.append(el("p", { class: "explain-read" }, el("span", { text: "Read: " }), el("a", { href: q.lessonUrl, text: q.lessonLabel })));
     for (const s of q.sources)
       more.append(el("p", { class: "source" }, el("span", { text: "Source: " }), el("a", { href: s.url, rel: "noopener noreferrer", text: new URL(s.url).hostname + new URL(s.url).pathname }), s.quote ? el("q", { text: s.quote }) : null));
     return more;
-  }
+  };
 
-  function practice() {
+  // Keys for a question: A to E (or 1 to 5) choose, Enter does the card's main action.
+  const questionKeys = (card, more = () => false) => {
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || card.hidden || card.closest("[hidden]") || document.querySelector("dialog[open], :popover-open")) return;
+      const tag = e.target.tagName;
+      if (tag === "SELECT" || tag === "TEXTAREA" || (tag === "INPUT" && !["radio", "checkbox"].includes(e.target.type))) return;
+      const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+      const n = /^[1-8]$/.test(key) ? Number(key) - 1 : key.length === 1 ? LETTERS.indexOf(key) : -1;
+      const input = n >= 0 ? $$(":scope > .options .option input", card)[n] : null;
+      if (input && !input.disabled) {
+        e.preventDefault();
+        input.click();
+        input.focus();
+      } else if (key === "Enter" && !["BUTTON", "A", "SUMMARY"].includes(tag)) {
+        const main = $("[data-main]", card);
+        if (main && !main.disabled) {
+          e.preventDefault();
+          main.click();
+        }
+      } else if (more(key)) e.preventDefault();
+    });
+  };
+
+  // One mark a question of the session: a tick, a cross, or a ring for the one in front of you.
+  const pips = (results, total, at = -1) =>
+    el("span", { class: "pips", "aria-hidden": "true" }, Array.from({ length: total }, (_, i) => el("span", { class: `pip${i < results.length ? (results[i] ? " right" : " wrong") : i === at ? " at" : ""}` })));
+
+  const practice = () => {
     const root = $("[data-practice]");
     const card = $("[data-card]", root);
     let settings = null;
+    // During a session the page shows only the question.
+    const focusMode = (on) => {
+      root.classList.toggle("in-session", on);
+      if (on) window.scrollTo(0, 0);
+    };
     const begin = (scope = $("[data-scope]", root).value) => {
-      settings = { scope, count: Number($("[data-count]", root).value), dueOnly: $("[data-due-only]", root).checked };
+      settings = { scope, count: Number($("[data-count] input:checked", root).value), dueOnly: $("[data-due-only]", root).checked };
       const st = states();
       const filter = (q) => !scope || q.domain === scope || q.task === scope;
       const set = practiceSet(reviewPool(questions, st), st, { count: settings.count, dueOnly: settings.dueOnly, filter });
       card.hidden = false;
       if (!set.length) {
-        card.replaceChildren(el("p", { text: settings.dueOnly ? "Nothing is due here right now. Untick “Only questions that are due” to practise anyway." : "No questions match." }));
+        card.replaceChildren(el("p", { class: "session-empty", text: settings.dueOnly ? "Nothing is due here right now. Untick “Only questions that are due” to practise anyway." : "No questions match." }));
         return;
       }
-      run(set, 0, 0, new Set());
+      focusMode(true);
+      run(set, 0, [], new Set());
     };
-    function run(set, i, right, shownScenarios) {
-      if (i >= set.length) {
-        card.replaceChildren(
-          el("h2", { text: "Session done" }),
-          el("p", { text: `${right} of ${set.length} right.` }),
-          el("p", { "data-due-line": true }),
-          el("div", { class: "run-row" }, el("button", { type: "button", "data-again": true, text: "Practise again" })));
-        $("[data-again]", card).addEventListener("click", () => begin(settings.scope));
-        summary();
-        card.focus();
-        return;
-      }
+    const leave = () => {
+      focusMode(false);
+      card.hidden = true;
+      card.replaceChildren();
+      $("[data-start]", root).focus();
+    };
+    const end = (set, results) => {
+      const right = results.filter(Boolean).length;
+      const missed = results.length - right;
+      const stopped = results.length < set.length;
+      card.replaceChildren(
+        el("h2", { class: "session-title", text: stopped ? "Session ended" : "Session done" }),
+        el("p", { class: "session-score" }, el("strong", { text: String(right) }), ` of ${results.length} right`),
+        pips(results, results.length),
+        missed ? el("p", { text: `${missed === 1 ? "The one you missed comes" : `The ${missed} you missed come`} back tomorrow.` }) : el("p", { text: "Nothing missed. Each of these comes back later than last time." }),
+        el("p", { class: "due-line", "data-due-line": true }),
+        el("div", { class: "run-row" }, el("button", { type: "button", "data-again": true, "data-main": true, text: "Practise again" }), el("button", { type: "button", class: "secondary", "data-leave": true, text: "Back to the overview" })));
+      $("[data-again]", card).addEventListener("click", () => begin(settings.scope));
+      $("[data-leave]", card).addEventListener("click", leave);
+      summary();
+      card.focus();
+    };
+    const run = (set, i, results, shownScenarios) => {
+      if (i >= set.length) return end(set, results);
       const q = set[i];
       const s = states().get(q.id);
       const order = shuffle(q.options);
       const domain = bank.domains.find((d) => d.id === q.domain)?.name ?? q.domain;
-      const check = el("button", { type: "button", disabled: true, text: "Check answer" });
+      const check = el("button", { type: "button", disabled: true, "data-main": true, text: "Check answer" });
+      const stop = el("button", { type: "button", class: "quiet", text: "End session" });
+      stop.addEventListener("click", () => (results.length ? end(set, results) : leave()));
       let chosen = [];
       const firstSight = q.scenario && !shownScenarios.has(q.scenario);
       if (q.scenario) shownScenarios.add(q.scenario);
       card.replaceChildren(
+        el("div", { class: "session-bar" }, el("p", { class: "session-pos", text: `Question ${i + 1} of ${set.length}` }), pips(results, set.length, i), stop),
         ...questionView(q, order, {
-          header: `Question ${i + 1} of ${set.length} · ${domain} · task ${q.task} · ${s.seen ? `box ${s.box}` : "new"}`,
+          meta: [domain, `Task ${q.task}`, s.seen ? `Seen ${s.seen === 1 ? "once" : `${s.seen} times`}` : "New to you"],
           scenarioOpen: firstSight,
           onChange: (ids) => {
             chosen = ids;
             check.disabled = ids.length !== q.select;
           },
         }),
-        el("div", { class: "run-row" }, check),
+        el("div", { class: "run-row" }, check, el("span", { class: "key-hint", "aria-hidden": "true" }, el("kbd", { text: `A–${LETTERS[q.options.length - 1]}` }), " choose, ", el("kbd", { text: "Enter" }), " check")),
       );
       card.focus();
       check.addEventListener("click", () => {
         const ok = isCorrect(q, chosen);
         record([newEvent(q, ok, "practice")]);
-        const next = el("button", { type: "button", text: i + 1 < set.length ? "Next question" : "See how it went" });
-        next.addEventListener("click", () => run(set, i + 1, right + (ok ? 1 : 0), shownScenarios));
+        const back = when(states().get(q.id).due);
+        const next = el("button", { type: "button", "data-main": true, text: i + 1 < set.length ? "Next question" : "See how it went" });
+        next.addEventListener("click", () => run(set, i + 1, [...results, ok], shownScenarios));
+        $(".pips", card).replaceWith(pips([...results, ok], set.length));
         check.closest(".run-row").replaceWith(
-          el("p", { class: `verdict ${ok ? "ok" : "miss"}`, role: "status", text: ok ? "Right." : "Not quite: the right answer is marked." }),
+          el("p", { class: `verdict ${ok ? "ok" : "miss"}`, role: "status" }, el("strong", { text: ok ? "Right." : "Not quite." }), ok ? ` This one comes back ${back}.` : ` The right answer is marked. This one comes back ${back}.`),
           explain(q, card, chosen),
           el("div", { class: "run-row" }, next));
         next.focus();
       });
-    }
+    };
     $("[data-start]", root).addEventListener("click", () => begin());
     root.addEventListener("click", (e) => {
       const b = e.target.closest("[data-practise-domain]");
       if (!b) return;
       $("[data-scope]", root).value = b.dataset.practiseDomain;
       begin(b.dataset.practiseDomain);
-      card.scrollIntoView({ block: "start" });
     });
-  }
+    questionKeys(card);
+  };
 
-  function mock() {
+  const mock = () => {
     const root = $("[data-mock]");
     const id = root.dataset.mock;
     const items = questions;
     const orders = new Map(items.map((q) => [q.id, shuffle(q.options)]));
     const answers = {};
     const flags = new Set();
-    let at = 0, deadline = 0, timer = 0, done = false;
+    const total = Number(root.dataset.minutes) * 60_000;
+    let at = 0, deadline = 0, timer = 0, done = false, said = "";
     const card = $("[data-card]", root);
     const grid = $("[data-mock-grid]", root);
     const clock = $("[data-mock-clock]", root);
+    const drain = $("[data-mock-drain]", root);
     const confirm = $("[data-mock-confirm]", root);
     const flagButton = $("[data-mock-flag]", root);
+    const complete = (q) => (answers[q.id] ?? []).length === q.select;
+    // Leaving the page would lose the attempt: the browser asks first.
+    const guard = (e) => e.preventDefault();
 
-    function paintGrid() {
+    const paintGrid = () => {
       grid.replaceChildren(...items.map((q, i) => {
-        const answered = (answers[q.id] ?? []).length === q.select;
+        const answered = complete(q);
         const label = `Question ${i + 1}${answered ? ", answered" : ""}${flags.has(q.id) ? ", flagged" : ""}`;
         return el("button", { type: "button", class: `qcell${answered ? " answered" : ""}${flags.has(q.id) ? " flagged" : ""}${i === at ? " current" : ""}`, "aria-label": label, "aria-current": i === at ? "step" : null, "data-go": String(i), text: String(i + 1) });
       }));
-    }
-    function show(i) {
+      const answered = items.filter(complete).length;
+      $("[data-mock-count]", root).textContent = `${answered} answered${flags.size ? `, ${flags.size} flagged` : ""}`;
+      $(".qcell.current", grid)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    const show = (i) => {
       at = i;
       const q = items[i];
       $("[data-mock-pos]", root).textContent = `Question ${i + 1} of ${items.length}`;
       card.replaceChildren(...questionView(q, orders.get(q.id), {
-        header: q.scenario ? `Scenario: ${bank.scenarios[q.scenario]?.title ?? q.scenario}` : "",
         chosen: answers[q.id] ?? [],
         scenarioOpen: i === 0 || items[i - 1].scenario !== q.scenario,
         onChange: (ids) => {
@@ -272,54 +362,82 @@ function start(bank) {
       $("[data-mock-next]", root).disabled = i === items.length - 1;
       confirm.hidden = true;
       paintGrid();
-    }
-    function tick() {
+    };
+    const tick = () => {
       const left = deadline - Date.now();
       if (left <= 0) return finish(true);
       const m = Math.floor(left / 60_000), s = Math.floor((left % 60_000) / 1000);
-      clock.textContent = `${m}:${String(s).padStart(2, "0")} left`;
+      clock.replaceChildren(el("strong", { text: `${m}:${String(s).padStart(2, "0")}` }), " left");
       clock.classList.toggle("low", left < 5 * 60_000);
-    }
-    function finish(timeUp = false) {
+      drain.style.width = `${(left / total) * 100}%`;
+      // Said once each, politely, for anyone not watching the clock.
+      const say = left < 60_000 ? "One minute left." : left < 5 * 60_000 && total > 5 * 60_000 ? "Five minutes left." : "";
+      if (say && say !== said) $("[data-mock-say]", root).textContent = said = say;
+    };
+    const toggleFlag = () => {
+      const q = items[at];
+      if (flags.has(q.id)) flags.delete(q.id);
+      else flags.add(q.id);
+      flagButton.setAttribute("aria-pressed", String(flags.has(q.id)));
+      paintGrid();
+    };
+    const finish = (timeUp = false) => {
       if (done) return;
       done = true;
       clearInterval(timer);
+      removeEventListener("beforeunload", guard);
       const report = scoreForm({ exam: bank.exam, domains: bank.domains, tasks: bank.tasks }, items, answers);
       record(items.map((q) => newEvent(q, isCorrect(q, answers[q.id] ?? []), "mock")));
       const history = storage.get(historyKey, []);
       storage.set(historyKey, [...history, { id, ts: Date.now(), raw: report.raw, scaled: report.scaled, passed: report.passed }].slice(-50));
       $("[data-mock-run]", root).hidden = true;
+      root.classList.remove("running");
       const out = $("[data-mock-report]", root);
       out.hidden = false;
       const pct = Math.round(report.raw * 100);
-      const passMark = bank.exam.passing.score ?? `${Math.round(bank.exam.passing.raw * 100)}%`;
+      const passPct = Math.round(bank.exam.passing.raw * 100);
+      const passMark = bank.exam.passing.score ?? `${passPct}%`;
+      // The pass mark's label sits under its notch, on whichever side has the room.
+      const scale = el("p", { class: "score-scale" }, el("span", { class: `score-pass${passPct > 60 ? " before" : ""}`, text: `Pass mark ${passPct}%` }));
+      $(".score-pass", scale).style.left = `${passPct}%`;
       out.replaceChildren(...[
-        el("h2", { id: "report-title", text: `${report.passed ? "Passed" : "Not passed yet"}: ${report.correct} of ${report.total} right (${pct}%)` }),
+        el("div", { class: `report-head ${report.passed ? "pass" : "miss"}` },
+          el("h2", { id: "report-title", text: report.passed ? "Passed" : "Not passed yet" }),
+          el("p", { class: "report-score" }, el("strong", { text: `${report.correct} of ${report.total}` }), ` right, ${pct}%`),
+          meter(report.raw, 0, { grow: true }),
+          scale,
+          report.passed ? el("span", { class: "stamp", "aria-hidden": "true", text: "Passed" }) : null),
         timeUp ? el("p", { class: "notice", text: "Time ran out, so the mock was scored as it stood." }) : null,
-        report.scaled !== null ? el("p", { text: `Estimated scaled score: ${report.scaled}, against a pass mark of ${passMark}. An estimate from your share of right answers, not the vendor's formula.` }) : null,
-        el("table", { class: "domain-table" },
-          el("thead", {}, el("tr", {}, el("th", { scope: "col", text: "Domain" }), el("th", { scope: "col", text: "Share of the exam" }), el("th", { scope: "col", text: "Right" }))),
-          el("tbody", {}, report.domains.map((d) => el("tr", {}, el("th", { scope: "row", text: d.name }), el("td", { text: `${d.weight}%` }), el("td", { text: `${d.correct} of ${d.total}` }))))),
-        report.weakest.length ? el("h3", { text: "Weakest task statements" }) : null,
-        report.weakest.length ? el("ul", { class: "weakest" }, report.weakest.slice(0, 6).map((t) => el("li", {}, el("strong", { text: t.task }), ` ${t.text} (${t.correct} of ${t.total})`, ...t.lessons.map((l) => [" · ", el("a", { href: l.url, text: l.label })])))) : null,
+        report.scaled !== null ? el("p", { class: "report-scaled", text: `Estimated scaled score: ${report.scaled}, against a pass mark of ${passMark}. An estimate from your share of right answers, not the vendor's formula.` }) : null,
         report.passed && root.dataset.local === "1" ? el("div", { class: "run-row" }, el("button", { type: "button", "data-run": "mark", "data-id": id, text: "Record this mock as passed" })) : null,
+        el("h3", { text: "By domain" }),
+        el("ul", { class: "ready-rows" }, report.domains.map((d) =>
+          el("li", { class: "ready-row" },
+            el("span", { class: "ready-name" }, el("strong", { text: d.name }), el("span", { class: "ready-weight", text: `${d.weight}% of the exam` })),
+            meter(d.correct / d.total, (d.total - d.correct) / d.total),
+            el("span", { class: "ready-text", text: `${d.correct} of ${d.total} right` })))),
+        report.weakest.length ? el("h3", { text: "Weakest task statements" }) : null,
+        report.weakest.length ? el("ul", { class: "weakest" }, report.weakest.slice(0, 6).map((t) => el("li", {}, el("strong", { text: t.task }), ` ${t.text} `, el("span", { class: "weakest-score", text: `${t.correct} of ${t.total}` }), t.lessons.length ? el("span", { class: "weakest-read" }, "Read: ", ...t.lessons.flatMap((l, n) => [n ? ", " : "", el("a", { href: l.url, text: l.label })])) : null))) : null,
         report.missed.length ? el("h3", { text: `What you missed (${report.missed.length})` }) : null,
         ...report.missed.map((qid) => {
           const q = byId.get(qid);
-          const box = el("div", { class: "missed" }, ...questionView(q, orders.get(q.id), { header: "", chosen: answers[q.id] ?? [], scenarioOpen: false }));
+          const box = el("div", { class: "missed" }, ...questionView(q, orders.get(q.id), { chosen: answers[q.id] ?? [], scenarioOpen: false }));
           box.append(explain(q, box, answers[q.id] ?? []));
           return el("details", { class: "missed-q" }, el("summary", { text: q.stem.replace(/<[^>]+>/g, "").slice(0, 120) }), box);
         }),
         el("div", { class: "run-row" }, el("a", { class: "button secondary", href: "/practice", text: "Back to practice" }), el("button", { type: "button", class: "secondary", "data-retake": true, text: "Take it again" })),
       ].filter(Boolean));
+      if (report.passed) $(".report-head", out).classList.add("just-passed");
       $("[data-retake]", out).addEventListener("click", () => location.reload());
       out.focus();
-      out.scrollIntoView({ block: "start" });
-    }
+      window.scrollTo(0, 0);
+    };
     $("[data-mock-start]", root).addEventListener("click", () => {
       $("[data-mock-intro]", root).hidden = true;
       $("[data-mock-run]", root).hidden = false;
-      deadline = Date.now() + Number(root.dataset.minutes) * 60_000;
+      root.classList.add("running");
+      deadline = Date.now() + total;
+      addEventListener("beforeunload", guard);
       tick();
       timer = setInterval(tick, 1000);
       show(0);
@@ -329,17 +447,17 @@ function start(bank) {
       const b = e.target.closest("[data-go]");
       if (b) show(Number(b.dataset.go));
     });
-    $("[data-mock-prev]", root).addEventListener("click", () => at > 0 && show(at - 1));
-    $("[data-mock-next]", root).addEventListener("click", () => at < items.length - 1 && show(at + 1));
-    flagButton.addEventListener("click", () => {
-      const q = items[at];
-      if (flags.has(q.id)) flags.delete(q.id);
-      else flags.add(q.id);
-      flagButton.setAttribute("aria-pressed", String(flags.has(q.id)));
-      paintGrid();
-    });
+    const move = (step) => {
+      const to = at + step;
+      if (to < 0 || to >= items.length) return;
+      show(to);
+      card.focus();
+    };
+    $("[data-mock-prev]", root).addEventListener("click", () => move(-1));
+    $("[data-mock-next]", root).addEventListener("click", () => move(1));
+    flagButton.addEventListener("click", toggleFlag);
     $("[data-mock-submit]", root).addEventListener("click", () => {
-      const open = items.filter((q) => (answers[q.id] ?? []).length !== q.select).length;
+      const open = items.filter((q) => !complete(q)).length;
       if (!open || confirm.dataset.armed) return finish();
       // Asks once more in place, instead of a browser dialog.
       confirm.dataset.armed = "1";
@@ -347,9 +465,18 @@ function start(bank) {
       confirm.textContent = `${open} question${open === 1 ? " has" : "s have"} no complete answer and will count as wrong. Select “Finish and score” again to score it now.`;
       setTimeout(() => delete confirm.dataset.armed, 8000);
     });
-  }
+    // n and p move between questions, f flags this one.
+    questionKeys(card, (key) => {
+      if (done || !deadline) return false;
+      if (key === "N") move(1);
+      else if (key === "P") move(-1);
+      else if (key === "F") toggleFlag();
+      else return false;
+      return true;
+    });
+  };
 
-  function io() {
+  const io = () => {
     $("[data-export]")?.addEventListener("click", () => {
       const blob = new Blob([JSON.stringify({ course: bank.slug, events }, null, 1)], { type: "application/json" });
       const a = el("a", { href: URL.createObjectURL(blob), download: `${bank.slug}-answers-${new Date().toISOString().slice(0, 10)}.json` });
@@ -378,10 +505,13 @@ function start(bank) {
       status(`Imported ${fresh.length} new answer${fresh.length === 1 ? "" : "s"} from ${file.name}. ${events.length} in all.`);
       e.target.value = "";
     });
-  }
+  };
 
   summary();
   if ($("[data-practice]")) practice();
   if ($("[data-mock]") && questions.length) mock();
   io();
-}
+};
+
+const bankNode = document.getElementById("bank");
+if (bankNode) start(JSON.parse(bankNode.textContent));

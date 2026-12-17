@@ -11,29 +11,29 @@ const DAY = 86_400_000;
 export const GAPS = [0, 1, 3, 7, 16];
 const MODES = new Set(['practice', 'mock']);
 
-export function validEvent(e) {
+export const validEvent = (e) => {
   return Boolean(e) && typeof e === 'object' && typeof e.eid === 'string' && e.eid.length >= 8 && e.eid.length <= 64
     && typeof e.qid === 'string' && typeof e.qhash === 'string' && typeof e.correct === 'boolean'
     && typeof e.ts === 'string' && !Number.isNaN(Date.parse(e.ts)) && MODES.has(e.mode);
-}
+};
 
 /** Merges logs by eid, oldest first; malformed entries are dropped. */
-export function mergeEvents(...lists) {
+export const mergeEvents = (...lists) => {
   const byId = new Map();
   for (const list of lists) for (const e of Array.isArray(list) ? list : []) if (validEvent(e) && !byId.has(e.eid)) byId.set(e.eid, e);
   return [...byId.values()].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts) || (a.eid < b.eid ? -1 : 1));
-}
+};
 
-export function newEvent(q, correct, mode = 'practice', now = new Date()) {
+export const newEvent = (q, correct, mode = 'practice', now = new Date()) => {
   return { eid: globalThis.crypto.randomUUID(), qid: q.id, qhash: q.hash, ts: now.toISOString(), correct, mode };
-}
+};
 
 /**
  * Box, due time and tallies per question. A correct answer moves a due question up one box; a
  * correct answer before it is due changes nothing (reviewing early proves less); a miss always
  * sends it back to box 1, due tomorrow. Questions never answered are box 0, due now.
  */
-export function reviewState(events, questions) {
+export const reviewState = (events, questions) => {
   const states = new Map();
   for (const q of questions) states.set(q.id, { box: 0, due: 0, last: null, seen: 0, right: 0, lastCorrect: null });
   const hashes = new Map([...questions].map(q => [q.id, q.hash]));
@@ -54,7 +54,7 @@ export function reviewState(events, questions) {
     s.last = at;
   }
   return states;
-}
+};
 
 export const isDue = (state, now = Date.now()) => state.due <= now;
 
@@ -65,18 +65,18 @@ export const isDue = (state, now = Date.now()) => state.due <= now;
 export const reviewPool = (questions, states) => [...questions].filter(q => q.pool === 'practice' || states.get(q.id)?.seen > 0);
 
 /** Whether the chosen option ids are exactly the correct ones. */
-export function isCorrect(q, chosen) {
+export const isCorrect = (q, chosen) => {
   const right = q.options.filter(o => o.correct).map(o => o.id).sort();
   const picked = [...new Set(chosen)].sort();
   return right.length === picked.length && right.every((id, i) => id === picked[i]);
-}
+};
 
 /**
  * Readiness per domain from the last answer to each question: how much of the domain has been seen
  * and how much of that was right. `recommend` is the domain where practice gains the most: the
  * largest weight × what is not yet known.
  */
-export function readiness(domains, questions, states) {
+export const readiness = (domains, questions, states) => {
   const rows = domains.map(d => {
     const qs = [...questions].filter(q => q.domain === d.id);
     const seen = qs.filter(q => states.get(q.id)?.seen);
@@ -88,23 +88,55 @@ export function readiness(domains, questions, states) {
   const candidates = rows.filter(r => r.total);
   const recommend = candidates.length ? candidates.reduce((a, b) => (b.gap > a.gap ? b : a)).id : null;
   return { rows, recommend };
-}
+};
+
+/**
+ * The last `days` days of practice, oldest first, each with how many answers it holds, and the run
+ * of days in a row up to today. A run still stands if today has no answers yet: it ends when a
+ * whole day is missed. Days are the learner's own (local time).
+ */
+export const activity = (events, { now = Date.now(), days = 14 } = {}) => {
+  const stamp = (ts) => {
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  };
+  const counts = new Map();
+  for (const e of events) {
+    const key = stamp(Date.parse(e.ts));
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  // Noon, stepped back a calendar day at a time, is safe across clock changes.
+  const noon = new Date(now);
+  noon.setHours(12, 0, 0, 0);
+  const back = (n) => {
+    const d = new Date(noon);
+    d.setDate(d.getDate() - n);
+    return d.getTime();
+  };
+  const row = Array.from({ length: days }, (_, i) => {
+    const ts = back(days - 1 - i);
+    return { ts, count: counts.get(stamp(ts)) ?? 0 };
+  });
+  let streak = 0;
+  for (let n = counts.has(stamp(back(0))) ? 0 : 1; counts.has(stamp(back(n))); n++) streak++;
+  return { days: row, streak, active: row.filter((d) => d.count).length, today: row.at(-1).count > 0 };
+};
 
 /** The exam's scaled score for a raw share, through its passing mark: an estimate, not the vendor's formula. */
-export function scaledScore(exam, raw) {
+export const scaledScore = (exam, raw) => {
   const { score, scale } = exam.passing;
   if (!score || !scale) return null;
   const [low, high] = scale;
   const pass = exam.passing.raw;
   const value = raw <= pass ? low + (score - low) * (raw / pass) : score + (high - score) * ((raw - pass) / (1 - pass));
   return Math.round(value);
-}
+};
 
 /**
  * Scores a mock attempt. `items` are the form's questions (with options, domain, task, and an
  * optional lesson URL); `answers` maps a question id to the chosen option ids.
  */
-export function scoreForm({ exam, domains, tasks }, items, answers) {
+export const scoreForm = ({ exam, domains, tasks }, items, answers) => {
   const byDomain = new Map(domains.map(d => [d.id, { id: d.id, name: d.name, weight: d.weight, correct: 0, total: 0 }]));
   const byTask = new Map();
   const missed = [];
@@ -132,10 +164,10 @@ export function scoreForm({ exam, domains, tasks }, items, answers) {
     total: items.length, correct, raw, passed: raw >= exam.passing.raw, scaled: scaledScore(exam, raw),
     domains: [...byDomain.values()].filter(d => d.total), weakest, missed,
   };
-}
+};
 
 /** A repeatable random sequence from a text seed (FNV-1a into mulberry32). */
-export function seeded(seed) {
+export const seeded = (seed) => {
   let h = 0x811c9dc5;
   for (const ch of String(seed)) {
     h ^= ch.codePointAt(0);
@@ -149,22 +181,22 @@ export function seeded(seed) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
+};
 
-export function shuffle(list, random = Math.random) {
+export const shuffle = (list, random = Math.random) => {
   const out = [...list];
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
-}
+};
 
 /**
  * A practice set: due questions first (most overdue first), then new ones, interleaved across
  * domains so one topic never fills a session. `filter` narrows by domain or task.
  */
-export function practiceSet(questions, states, { count = 10, now = Date.now(), dueOnly = false, filter = () => true, random = Math.random } = {}) {
+export const practiceSet = (questions, states, { count = 10, now = Date.now(), dueOnly = false, filter = () => true, random = Math.random } = {}) => {
   const pool = [...questions].filter(filter);
   const due = pool.filter(q => isDue(states.get(q.id), now));
   const ranked = shuffle(due, random).sort((a, b) => {
@@ -183,4 +215,4 @@ export function practiceSet(questions, states, { count = 10, now = Date.now(), d
   while (out.length < Math.min(count, chosen.length) && [...queues.values()].some(q => q.length))
     for (const queue of queues.values()) if (queue.length && out.length < count) out.push(queue.shift());
   return out;
-}
+};

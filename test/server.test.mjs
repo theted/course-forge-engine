@@ -58,7 +58,7 @@ test('first home visit introduces the guide, then the dashboard and welcome page
   const welcome = await first.text();
   assert.match(first.headers.get('set-cookie'), /demo_welcome=1;.*HttpOnly/);
   assert.match(welcome, /Welcome to your study guide/);
-  assert.match(welcome, /Independent practice · DEMO-01/);
+  assert.match(welcome, /Independent practice for DEMO-01/);
   assert.match(welcome, /Prepare for Demo Certified Tool Builder/);
   assert.match(welcome, /href="\/read\/docs\/01-setup\.md"/);
   assert.match(welcome, /href="\/dashboard" data-welcome-continue>Open the study guide/);
@@ -325,7 +325,7 @@ test('the practice page carries the rendered bank, the answers on this machine, 
   // No raw `<` from question text can end the JSON block early.
   assert.doesNotMatch(/<script type="application\/json" id="bank">([\s\S]*?)<\/script>/.exec(page)[1], /</);
   assert.equal((await get('/assets/practice.js')).status, 200);
-  assert.match(await (await get('/assets/practice.mjs')).text(), /export function reviewState/);
+  assert.match(await (await get('/assets/practice.mjs')).text(), /export const reviewState/);
 });
 
 test('answers posted by the browser join this machine\'s log, once, and only for known questions', async t => {
