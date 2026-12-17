@@ -392,6 +392,15 @@ const sizeDiagrams = (html, images) => {
   });
 };
 
+// A quote that opens with a bold label ("Exam trap:", "Remember:") is a callout. Traps are the ones
+// the exam sets, and get their own look; the rest are notes. Other quotes stay quotes.
+const callouts = (html) =>
+  html.replace(/<blockquote>(\s*<p><strong>)([^<]{1,60})(<\/strong>)/g, (all, open, label, close) =>
+    /[:.]$/.test(label.trim())
+      ? `<blockquote class="callout ${/\btrap\b/i.test(label) ? "trap" : "note"}">${open}${label}${close}`
+      : all,
+  );
+
 const headline = (course, view) => {
   if (!view.snap) return "Your study guide";
   const { done, total, next } = view.snap;
@@ -614,7 +623,7 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
   // Lift the page title out of the article so the status plate sits right under it.
   const title = /^\s*<h1\b[\s\S]*?<\/h1>/.exec(rendered);
   const h1 = title ? title[0] : "";
-  const rest = sizeDiagrams(title ? rendered.slice(title[0].length) : rendered, course.images ?? new Map());
+  const rest = callouts(sizeDiagrams(title ? rendered.slice(title[0].length) : rendered, course.images ?? new Map()));
   const sections = [...rest.matchAll(/<h2 id="([^"]+)"( class="extra-h")?>([\s\S]*?)<\/h2>/g)].map(
     ([, hid, extra, inner]) => [hid, inner.replace(/<[^>]*>/g, "").trim(), Boolean(extra)],
   );
@@ -683,7 +692,7 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
           .map(([hid, text, extra]) => `<li${extra || isExtraModule(mod) ? ' class="extra"' : ""}><a href="#${escape(encodeURIComponent(hid))}">${text}</a></li>`)
           .join("")}</ul></nav>`
       : "";
-  const rail = moduleNav || related || toc ? `<aside class="rail" id="side-menu">${moduleNav}${related}${toc}</aside>` : "";
+  const rail = moduleNav || related || toc ? `<aside class="rail" id="side-menu">${moduleNav || related ? `<div class="rail-main">${moduleNav}${related}</div>` : ""}${toc}</aside>` : "";
 
   const command = id ? cliCheck(course, id) : "";
   const workDir = id && !isMock(id) ? `work/${id}/` : "";
@@ -706,11 +715,20 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
   const core = course.modules.flatMap((m) => m.core);
   const index = core.indexOf(id);
   const pagerLink = (t, rel) =>
-    `<a class="${rel}" href="${escape(taskHref(course, t))}" data-task="${escape(t)}"><span class="pager-label">${rel === "prev" ? "Previous" : "Next"} core task</span><span class="pager-title">${mark(state(view, t) + (upNext(view, t) ? " next" : ""))}<span class="id">${escape(shortId(t))}</span> ${escape(taskName(course, t))}<span class="vh">: ${WORDS[state(view, t)]}</span></span></a>`;
+    `<a class="${rel}" rel="${rel}" href="${escape(taskHref(course, t))}" data-task="${escape(t)}"><span class="pager-label">${rel === "prev" ? "Previous" : "Next"} core task</span><span class="pager-title">${mark(state(view, t) + (upNext(view, t) ? " next" : ""))}<span class="id">${escape(shortId(t))}</span> ${escape(taskName(course, t))}<span class="vh">: ${WORDS[state(view, t)]}</span></span></a>`;
+  // Lessons turn like pages, in course order; a module beyond the exam only from inside it.
+  const reading = course.modules.filter((m) => !isExtraModule(m) || m === mod).flatMap((m) => m.docs);
+  const at = lesson ? reading.indexOf(lesson) : -1;
+  const lessonLink = (d, rel) => {
+    const p = course.lessons.get(d);
+    return `<a class="${rel}" rel="${rel}" href="${escape(read(p.path))}"><span class="pager-label">${rel === "prev" ? "Previous" : "Next"} lesson</span><span class="pager-title">${mark("round", ` data-lesson="${escape(p.path)}"`)}${escape(p.title)}</span></a>`;
+  };
   const pager =
-    index < 0
-      ? ""
-      : `<nav aria-label="Core drill navigation" class="pager">${index > 0 ? pagerLink(core[index - 1], "prev") : ""}${index + 1 < core.length ? pagerLink(core[index + 1], "next") : ""}</nav>`;
+    index >= 0
+      ? `<nav aria-label="Core drill navigation" class="pager">${index > 0 ? pagerLink(core[index - 1], "prev") : ""}${index + 1 < core.length ? pagerLink(core[index + 1], "next") : ""}</nav>`
+      : at >= 0 && reading.length > 1
+        ? `<nav aria-label="Lesson navigation" class="pager">${at > 0 ? lessonLink(reading[at - 1], "prev") : ""}${at + 1 < reading.length ? lessonLink(reading[at + 1], "next") : ""}</nav>`
+        : "";
 
   const lessonEnd = lesson
     ? `<section class="lesson-end" aria-label="After this lesson"><label class="read-toggle" hidden><input type="checkbox" class="vh" data-read-toggle="${escape(lessonPath)}">${mark("round", ` data-lesson="${escape(lessonPath)}"`)}I've read this lesson</label>
@@ -727,5 +745,5 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
   const content = isExtraModule(mod)
     ? `<section class="extra"><div class="extra-in">${rest}${lessonEnd}</div></section>`
     : `${rest}${lessonEnd}`;
-  return `<div class="page${rail ? " with-rail" : ""}">${head}${rail}<article class="reading">${content}${actions}${pager}</article></div>`;
+  return `<div class="page${rail ? " with-rail" : ""}${rail && !moduleNav && !related ? " toc-only" : ""}">${head}${rail}<article class="reading">${content}${actions}${pager}</article></div>`;
 };

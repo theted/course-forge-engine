@@ -55,7 +55,7 @@
   --rule-strong: light-dark(#7c8690, #6f877c);
   /* The accent says "next" and "here": ochre ink on paper, yellow chalk on the board. */
   --accent: light-dark(#7a5b00, #f0d878);
-  --accent-tint: light-dark(#fff0a3, #33321a);
+  --accent-tint: light-dark(#fdf3bd, #33321a);
   /* A highlighter stroke on paper; on the board, a chalk underline (the wash is left out). */
   --highlight: light-dark(#ffe770, #5a5320);
   --hl-wash: light-dark(#ffe770, transparent);
@@ -1573,6 +1573,964 @@ li.plain {
   }
 }
 
+/* ---------- Reader: the page frame ---------- */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: clamp(2rem, 4vw, 3.5rem);
+}
+.page-head {
+  min-width: 0;
+  max-width: var(--measure);
+}
+.crumb ol {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.7rem;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.crumb li + li::before {
+  content: "/";
+  margin: 0 0.55rem;
+  color: var(--rule-strong);
+}
+.crumb a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.crumb a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.page-head h1 {
+  margin: 0;
+}
+.heading-link {
+  color: inherit;
+  text-decoration: none;
+}
+.heading-link:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--rule-strong);
+}
+.page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 1.1rem;
+  margin: 0.7rem 0 0;
+  font-size: 0.93rem;
+  color: var(--ink-2);
+}
+.page-meta p {
+  margin: 0;
+}
+.read-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0;
+  font-size: 0.93rem;
+  color: var(--ink-2);
+}
+
+/* ---------- Reader: the side menu and "On this page" ---------- */
+.rail {
+  min-width: 0;
+  font-size: 0.93rem;
+  margin: 1.4rem 0 0.4rem;
+  display: grid;
+  gap: 1rem;
+}
+.rail-main {
+  display: grid;
+  gap: 1.3rem;
+}
+.module-nav summary {
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.6rem;
+  list-style: none;
+}
+.module-nav summary::-webkit-details-marker {
+  display: none;
+}
+.module-nav summary::after {
+  content: "";
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.3rem;
+  border: solid var(--ink-2);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  transition: rotate 0.2s var(--ease);
+}
+.module-nav[open] summary::after {
+  rotate: -135deg;
+}
+.rail-kicker {
+  grid-column: 1;
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+.rail-title {
+  grid-column: 1;
+  font-weight: 720;
+  line-height: 1.3;
+}
+.rail-count {
+  grid-column: 1;
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+.rail-sub {
+  margin: 1rem 0 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.related .rail-sub,
+.toc .rail-sub {
+  margin-top: 0;
+}
+.rail .task,
+.rail .lesson {
+  padding: 0.22rem 0.5rem;
+  margin: 0 -0.5rem;
+  border-radius: var(--r-m);
+  line-height: 1.35;
+}
+.rail [aria-current="page"] {
+  font-weight: 720;
+}
+/* This page, in its module's list. */
+.rail .task:has([aria-current="page"]),
+.rail .lesson:has([aria-current="page"]) {
+  background: var(--accent-tint);
+}
+.rail-back {
+  margin: 0.8rem 0 0;
+  font-size: 0.86rem;
+}
+.toc {
+  display: none;
+  font-size: 0.9rem;
+}
+.toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-left: 1px solid var(--rule);
+}
+.toc a {
+  display: block;
+  padding: 0.22rem 0 0.22rem 0.85rem;
+  margin-left: -1px;
+  border-left: 2px solid transparent;
+  color: var(--ink-2);
+  text-decoration: none;
+  line-height: 1.35;
+  transition:
+    color 0.15s,
+    border-color 0.2s;
+}
+.toc a:hover {
+  color: var(--ink);
+}
+.toc a[aria-current="true"] {
+  color: var(--ink);
+  border-left-color: var(--accent);
+  font-weight: 650;
+}
+
+/* ---------- Reader: the reading column ---------- */
+.reading {
+  min-width: 0;
+  max-width: var(--measure);
+  overflow-wrap: anywhere;
+}
+.reading > :first-child {
+  margin-top: 1.4rem;
+}
+.reading :where(p, li) {
+  max-width: 72ch;
+  /* No one-word last lines in prose. */
+  text-wrap: pretty;
+}
+.reading li + li {
+  margin-top: 0.25rem;
+}
+.reading :where(ul, ol) {
+  padding-left: 1.4rem;
+}
+.reading li::marker {
+  color: var(--ink-2);
+}
+.reading strong {
+  font-weight: 720;
+}
+.reading :is(h2, h3, h4)[id] {
+  scroll-margin-top: calc(var(--bar) + 1.25rem);
+}
+.reading h2 {
+  margin-top: 2.4em;
+}
+@media (hover: hover) and (min-width: 64rem) {
+  .reading :is(h2, h3)[id] {
+    position: relative;
+  }
+  .reading :is(h2, h3)[id] > .heading-link::before {
+    content: "#";
+    position: absolute;
+    left: -1.05em;
+    font-family: var(--sans);
+    font-weight: 600;
+    color: var(--accent);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .reading :is(h2, h3)[id]:hover > .heading-link::before,
+  .reading :is(h2, h3)[id] > .heading-link:focus-visible::before {
+    opacity: 1;
+  }
+}
+:is(p, li, td, th, dd, summary, .stem, .option-text, .why) code {
+  font-size: 0.86em;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  padding: 0.08em 0.32em;
+  border-radius: var(--r-s);
+  overflow-wrap: anywhere;
+}
+/* In table cells, code breaks only where the reader puts a <wbr> (after / = , :), so a
+   column never splits a word; a cell too narrow for that scrolls the table instead. */
+:is(td, th) code {
+  overflow-wrap: normal;
+}
+
+/* Code blocks. A block wider than the column fades at the edge it scrolls toward: the covers
+   move with the content (local) and hide the shades (scroll) at each end. */
+.reading pre:not(.wrapped) {
+  background:
+    linear-gradient(to right, var(--code-bg) 30%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--code-bg) 30%, transparent) right / 2.5rem 100% no-repeat local,
+    linear-gradient(to right, var(--shadow), transparent) left / 1rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--shadow), transparent) right / 1rem 100% no-repeat scroll,
+    var(--code-bg);
+}
+pre.wrapped {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+pre .hljs-keyword,
+pre .hljs-built_in {
+  color: var(--syn-keyword);
+  font-weight: 700;
+}
+pre .hljs-string {
+  color: var(--syn-string);
+}
+pre .hljs-comment,
+pre .hljs-meta,
+pre .hljs-bullet,
+pre .hljs-punctuation {
+  color: var(--syn-comment);
+}
+pre .hljs-variable,
+pre .hljs-template-variable,
+pre .hljs-number,
+pre .hljs-literal {
+  color: var(--syn-number);
+}
+pre .hljs-attr,
+pre .hljs-section,
+pre .hljs-title {
+  color: var(--syn-name);
+}
+pre .hljs-section {
+  font-weight: 700;
+}
+pre .hljs-subst {
+  color: var(--code-ink);
+}
+/* The strip over a block: its language, then Wrap lines and Copy code. */
+.code-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.15rem;
+  min-height: 2.1rem;
+  margin-top: 1.1rem;
+  padding: 0.2rem 0.3rem 0.2rem 1.1rem;
+  border: 1px solid var(--code-rule);
+  border-bottom-style: dashed;
+  border-radius: var(--r-m) var(--r-m) 0 0;
+  background: var(--code-bg);
+}
+.code-tools + pre {
+  margin-top: 0;
+  border-top: 0;
+  border-radius: 0 0 var(--r-m) var(--r-m);
+}
+.code-lang {
+  margin-right: auto;
+  font: 600 0.78rem/1 var(--mono);
+  color: var(--ink-2);
+}
+.code-tools button,
+.code-tools button:hover {
+  padding: 0.22rem 0.55rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.code-tools button:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.code-tools button[aria-pressed="true"] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+/* "Copied", with a tick in the pass colour; the button keeps its width (see study.js). */
+.code-tools button.copied {
+  color: var(--pass);
+}
+.code-tools .copied::before {
+  content: "";
+  width: 0.3em;
+  height: 0.6em;
+  margin: 0 0.15em 0.15em 0.1em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+/* Tables scroll sideways rather than split words, and say so with the same edge shades. */
+table {
+  /* break-word, unlike anywhere, keeps cells wide enough. */
+  overflow-wrap: break-word;
+  border-collapse: collapse;
+  display: block;
+  /* Sideways only: no vertical scrollbar may flash while rows settle in. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  margin: 1.3rem 0;
+  font-size: 0.93rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  background:
+    linear-gradient(to right, var(--under, var(--paper)) 30%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--under, var(--paper)) 30%, transparent) right / 2.5rem 100% no-repeat local,
+    linear-gradient(to right, var(--shadow), transparent) left / 0.9rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--shadow), transparent) right / 0.9rem 100% no-repeat scroll;
+}
+td,
+th {
+  padding: 0.5rem 0.9rem 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+:is(td, th):last-child {
+  padding-right: 0.3rem;
+}
+th {
+  border-bottom: 1.5px solid var(--ink);
+  font-weight: 720;
+  white-space: nowrap;
+}
+tbody tr {
+  transition: background-color 0.15s;
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+/* A plain quote; a note (a quote that opens with a bold label); and an exam trap. */
+blockquote {
+  margin: 1.3rem 0;
+  padding: 0.1rem 0 0.1rem 1.1rem;
+  border-left: 3px solid var(--rule-strong);
+}
+blockquote p {
+  margin: 0.35rem 0;
+}
+.callout {
+  padding: 0.65rem 1.1rem 0.7rem;
+  border-left-color: var(--ink-2);
+  border-radius: 0 var(--r-m) var(--r-m) 0;
+  background: var(--surface);
+}
+.callout.trap {
+  border-left: 4px solid var(--accent);
+  background: var(--accent-tint);
+}
+.callout.trap > p:first-child > strong:first-child {
+  color: var(--accent);
+}
+/* A warning sign before the label: a trap is marked by shape as well as by colour and name. */
+.callout.trap > p:first-child > strong:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 0.82em;
+  height: 0.74em;
+  margin-right: 0.4em;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* Folded sections: hints, answers to recall questions, reference solutions. */
+.reading details,
+.actions details {
+  /* What a table's edge covers paint over. */
+  --under: var(--surface);
+  margin: 1rem 0;
+  padding: 0 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-m);
+  background: var(--surface);
+}
+.reading details[open] {
+  padding-bottom: 0.4rem;
+}
+.reading li > details {
+  margin: 0.4rem 0 0.7rem;
+}
+.reading summary {
+  position: relative;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0.55rem 0 0.55rem 1.4rem;
+  list-style: none;
+}
+.reading summary::-webkit-details-marker {
+  display: none;
+}
+/* A chevron that turns down as the section opens, centred on the first line. */
+.reading summary::before {
+  content: "";
+  position: absolute;
+  left: 0.15rem;
+  top: calc(0.55rem + 0.81em);
+  width: 0.42em;
+  height: 0.42em;
+  margin-top: -0.3em;
+  border: solid var(--ink-2);
+  border-width: 0 2px 2px 0;
+  rotate: -45deg;
+  transition: rotate 0.2s var(--ease);
+}
+.reading details[open] > summary::before {
+  rotate: 45deg;
+}
+.reading summary:hover::before {
+  border-color: var(--ink);
+}
+.solution-box {
+  margin-top: 0.5rem;
+}
+.solution-box pre {
+  max-height: 70vh;
+}
+.solution-file {
+  margin: 1rem 0 0.3rem;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+.solution-file:first-child {
+  margin-top: 0;
+}
+.solution-open {
+  font-size: 0.9em;
+}
+/* Diagrams at their drawn size (views.mjs sets width and height from the SVG), on a quiet card. */
+.reading img.diagram {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+.reading p:has(> img.diagram:only-child) {
+  max-width: none;
+  margin: 1.5rem 0;
+  padding: clamp(0.9rem, 3vw, 1.6rem);
+  background: light-dark(#ffffff, #e9ede6);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-m);
+}
+.reader-unavailable {
+  color: var(--ink-2);
+}
+
+/* ---------- Reader: after the text ---------- */
+.actions,
+.lesson-end {
+  --under: var(--surface);
+  margin: 2.8rem 0 0;
+  padding: 1.3rem clamp(1rem, 3vw, 1.5rem) 1.4rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  background: var(--surface);
+}
+.actions h2,
+.lesson-end h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+.lesson-end h2 {
+  margin-top: 1.5rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--rule);
+}
+.actions > p:first-of-type {
+  margin-top: 0;
+}
+.actions pre {
+  margin-bottom: 0.4rem;
+}
+/* "I've read this lesson": the reader's own mark, as large as a button. */
+.read-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 1.1rem 0.5rem 0.75rem;
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 999px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.2s;
+}
+.read-toggle:hover {
+  border-color: var(--ink);
+}
+.read-toggle:has(input:checked) {
+  background: var(--sunk);
+  border-color: var(--ink-2);
+}
+.read-toggle .mark {
+  font-size: 1.25rem;
+}
+.read-toggle:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.lesson-end .muted {
+  margin: 0.6rem 0 0;
+}
+.record-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.6rem;
+  margin: 1rem 0 0;
+  font-size: 0.93rem;
+}
+.record-line .mark {
+  translate: 0 0.12em;
+}
+.record-line .linkish[data-armed] {
+  color: var(--miss);
+  font-weight: 700;
+}
+
+/* Previous and next: lessons in reading order, drills in course order. n and p turn the page. */
+.pager {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 2.5rem 0 0;
+}
+.pager a {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  padding: 0.85rem 1.05rem 0.95rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+.pager a:hover {
+  border-color: var(--rule-strong);
+  background: var(--surface);
+}
+.pager .next {
+  grid-column: 2;
+  text-align: right;
+}
+.pager-label {
+  font-size: 0.84rem;
+  color: var(--ink-2);
+}
+.pager-title {
+  font-weight: 700;
+  overflow-wrap: normal;
+}
+.pager-title .mark {
+  margin-right: 0.5rem;
+}
+.pager-title .id {
+  margin-right: 0.15em;
+}
+
+/* ---------- Extras: material beyond the exam, hidden by default ---------- */
+/* Sections and the course map's extra module fold to nothing: grid rows animate to and from 0fr. */
+section.extra,
+li.mod-extra {
+  display: grid;
+  /* minmax(0, …): an unwrapped code line mustn't widen the reading column. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.45s var(--ease),
+    opacity 0.35s ease 0.1s,
+    display 0.45s allow-discrete;
+}
+.extra-in {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+/* Folded content ends as display: none, which also takes it out of the tab order, the
+   accessibility tree and margin collapsing. */
+html:not(.extras) section.extra:not(.open),
+html:not(.extras) li.mod-extra {
+  display: none;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.45s var(--ease),
+    opacity 0.2s ease,
+    display 0.45s allow-discrete;
+}
+/* Unfolding starts from nothing, but only once the page has loaded: a page opened with
+   extras on shows them at once. */
+@starting-style {
+  html.ready section.extra,
+  html.ready li.mod-extra {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+section.extra > .extra-in {
+  border-left: 2px dashed var(--rule-strong);
+  padding-left: 1.1rem;
+}
+section.extra > .extra-in::before {
+  content: "Beyond the exam";
+  display: inline-block;
+  margin-top: 1.4rem;
+  padding: 0.05rem 0.6rem;
+  border: 1px dashed var(--rule-strong);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+section.extra > .extra-in > :is(h2, h3, h4):first-of-type {
+  margin-top: 0.5rem;
+}
+.toc li.extra,
+.extras-note {
+  max-height: 6rem;
+  overflow: hidden;
+  transition:
+    max-height 0.45s ease,
+    opacity 0.3s ease,
+    visibility 0s;
+}
+html:not(.extras) .toc li.extra,
+html.extras .extras-note {
+  max-height: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    max-height 0.45s ease,
+    opacity 0.2s ease,
+    visibility 0s 0.45s;
+}
+html.extras .rt-core,
+html:not(.extras) .rt-all {
+  display: none;
+}
+.extra-page {
+  margin: 1rem 0 0;
+  padding: 0.6rem 1rem;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--r-m);
+  font-weight: 600;
+}
+html.extras .extra-page [data-extras],
+html:not(.extras) .extra-toc {
+  display: none;
+}
+
+/* ---------- Reader on wide and narrow screens ---------- */
+@media (max-width: 63.99rem) {
+  /* The module list folds above the page. */
+  .module-nav {
+    padding: 0.65rem 0.95rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-m);
+    background: var(--surface);
+  }
+  .related {
+    display: none;
+  }
+}
+@media (min-width: 64rem) {
+  .page.with-rail {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    grid-template-areas:
+      "rail head"
+      "rail body";
+  }
+  .page.with-rail .page-head {
+    grid-area: head;
+  }
+  .page.with-rail .reading {
+    grid-area: body;
+  }
+  .page.with-rail .rail,
+  .page.with-rail .rail-main,
+  .page.with-rail .toc {
+    align-self: start;
+    position: sticky;
+    top: calc(var(--bar) + 1.5rem);
+    max-height: calc(100vh - var(--bar) - 2.5rem);
+    overflow: auto;
+    margin: 0;
+    padding: 0.1rem 0.6rem 1rem;
+  }
+  .page.with-rail .rail {
+    grid-area: rail;
+  }
+  .page.with-rail .rail .rail-main,
+  .page.with-rail .rail .toc {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+  }
+  .page.with-rail .rail-main + .toc {
+    padding-top: 1.3rem;
+    border-top: 1px solid var(--rule);
+  }
+  .toc {
+    display: block;
+  }
+  .module-nav summary::after {
+    display: none;
+  }
+  .module-nav summary {
+    cursor: default;
+    pointer-events: none;
+  }
+  /* Side menu off: only the text, a little wider, in the middle of the page. */
+  .page.with-rail.rail-off {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "body";
+  }
+  .page.with-rail.rail-off .rail {
+    display: none;
+  }
+  .page.with-rail.rail-off :is(.page-head, .reading) {
+    width: 100%;
+    max-width: 54rem;
+    margin-inline: auto;
+  }
+}
+/* Room for three columns: the course on the left, the text, this page's sections on the right. */
+@media (min-width: 84rem) {
+  .page.with-rail:not(.rail-off) {
+    grid-template-columns: 15rem minmax(0, var(--measure)) 13rem;
+    justify-content: space-between;
+    grid-template-areas:
+      "rail head toc"
+      "rail body toc";
+  }
+  .page.with-rail:not(.rail-off) .rail {
+    display: contents;
+  }
+  .page.with-rail:not(.rail-off) .rail .rail-main,
+  .page.with-rail:not(.rail-off) .rail .toc {
+    position: sticky;
+    max-height: calc(100vh - var(--bar) - 2.5rem);
+    overflow: auto;
+    padding: 0.1rem 0.6rem 1rem;
+    border-top: 0;
+  }
+  .page.with-rail:not(.rail-off) .rail-main {
+    grid-area: rail;
+  }
+  .page.with-rail:not(.rail-off) .toc {
+    grid-area: toc;
+  }
+}
+@media (max-width: 46rem) {
+  .pager {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pager .next {
+    grid-column: 1;
+    text-align: left;
+  }
+}
+/* A page outside the modules (the journal, the references) has only its own sections to list:
+   they sit on the right, and the text takes the room a side menu would have had. */
+@media (min-width: 64rem) {
+  .page.toc-only:not(.rail-off) {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    grid-template-areas:
+      "head rail"
+      "body rail";
+  }
+  .page.toc-only .reading {
+    max-width: 60rem;
+  }
+}
+@media (min-width: 84rem) {
+  .page.toc-only:not(.rail-off) {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    grid-template-areas:
+      "head toc"
+      "body toc";
+  }
+}
+
+
+/* ---------- Motion that answers an action, and page-to-page continuity ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* A link to a section of this page glides there (study.js adds the class on such a click);
+     a page opened at a #section lands there at once. */
+  html.glide {
+    scroll-behavior: smooth;
+  }
+  @view-transition {
+    navigation: auto;
+  }
+  .site {
+    view-transition-name: site-header;
+  }
+  main {
+    view-transition-name: page;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+  ::view-transition-old(page) {
+    animation: page-out 0.12s ease-in both;
+  }
+  ::view-transition-new(page) {
+    animation: page-up 0.28s var(--ease) 0.05s both;
+  }
+  @keyframes page-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes page-up {
+    from {
+      opacity: 0;
+      translate: 0 0.8rem;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      translate: 0 0.35rem;
+    }
+  }
+  .code-tools .copied::before {
+    animation: tick-in 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+  @keyframes tick-in {
+    from {
+      scale: 0;
+      opacity: 0;
+    }
+  }
+  /* Arriving at a module from a link: its row lights up, then settles. */
+  .mod:target {
+    animation: arrive 1.6s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      background-color: var(--accent-tint);
+    }
+  }
+  /* The ring draws from empty to its share once, as the page arrives. The keyframes have no end:
+     each arc ends on its own stroke-dasharray attribute (no inline style, which the CSP blocks). */
+  .ring-pass,
+  .ring-partial {
+    animation: ring-draw 1s var(--ease) 0.15s both;
+  }
+  @keyframes ring-draw {
+    from {
+      stroke-dasharray: 0 100;
+    }
+  }
+  @supports (interpolate-size: allow-keywords) {
+    :root {
+      interpolate-size: allow-keywords;
+    }
+    .reading details::details-content {
+      block-size: 0;
+      overflow: clip;
+      transition:
+        block-size 0.25s ease,
+        content-visibility 0.25s allow-discrete;
+    }
+    .reading details[open]::details-content {
+      block-size: auto;
+    }
+    /* The module list folds the same way above the page on narrow screens, once the page is
+       ready: study.js folds it on load, and that shouldn't animate. */
+    .module-nav::details-content {
+      block-size: 0;
+      overflow: clip;
+    }
+    html.ready .module-nav::details-content {
+      transition:
+        block-size 0.25s ease,
+        content-visibility 0.25s allow-discrete;
+    }
+    .module-nav[open]::details-content {
+      block-size: auto;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* ---------- Not redesigned yet: the previous sheet, below everything above ---------- */
 @layer legacy {
 :root { --partial: var(--pass); --partial-text: var(--pass); --partial-tint: var(--pass-tint); --pass-text: var(--pass); --code-bar: var(--sunk); }
@@ -1590,72 +2548,6 @@ li.plain {
 .welcome-setup {
   margin-top: 3rem;
 }
-@media (hover: hover) {
-  .pager a:hover {
-    translate: 0 -2px;
-  }}
-
-/* ---------- Reader ---------- */
-.page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  column-gap: clamp(2rem, 4vw, 3.5rem);
-}
-.page-head {
-  min-width: 0;
-  max-width: var(--measure);
-}
-.crumb ol {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 0.6rem;
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 0.9rem;
-  color: var(--ink-2);
-}
-.crumb li + li::before {
-  content: "/";
-  margin: 0 0.55rem;
-  color: var(--rule-strong);
-}
-.crumb a {
-  color: var(--ink-2);
-}
-.page-head h1 .heading-link,
-.reading :is(h2, h3, h4) .heading-link {
-  color: inherit;
-  text-decoration: none;
-}
-.reading :is(h2, h3, h4) .heading-link:hover,
-.page-head h1 .heading-link:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-}
-.reading :is(h2, h3, h4)[id] {
-  scroll-margin-top: 5rem;
-}
-@media (hover: hover) and (min-width: 64rem) {
-  .reading :is(h2, h3)[id] {
-    position: relative;
-  }
-  .reading :is(h2, h3)[id] > .heading-link::before {
-    content: "#";
-    position: absolute;
-    left: -1.05em;
-    color: var(--accent);
-    font-weight: 600;
-    opacity: 0;
-    translate: 0.3em 0;
-    transition:
-      opacity 0.15s,
-      translate 0.15s;
-  }
-  .reading :is(h2, h3)[id]:hover > .heading-link::before,
-  .reading :is(h2, h3)[id] > .heading-link:focus-visible::before {
-    opacity: 0.8;
-    translate: 0 0;
-  }}
 
 /* Status plate: the answer to "have I done this?", right under the title. */
 .plate {
@@ -2024,487 +2916,8 @@ li.plain {
 .console-verdict:empty {
   display: none;
 }
-.record-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.3rem 0.6rem;
-  margin: 1rem 0 0;
-  font-size: 0.93rem;
-}
-.record-line .mark {
-  translate: 0 0.12em;
-}
-.record-line .linkish[data-armed] {
-  color: #b3261e;
-  font-weight: 700;
-}
 .plate.unknown {
   border-style: dashed;
-}
-.read-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0.9rem 0 0;
-  padding: 0.25rem 0.7rem 0.25rem 0.5rem;
-  border-radius: 999px;
-  background: var(--accent-tint);
-  color: var(--ink);
-  font-size: 0.9rem;
-}
-
-/* Rail: the module, its status, and this page's sections. */
-.rail {
-  min-width: 0;
-  font-size: 0.93rem;
-  margin: 1.5rem 0 0.5rem;
-  display: grid;
-  gap: 1rem;
-}
-.module-nav,
-.related {
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  padding: 0.7rem 0.95rem;
-}
-.module-nav summary {
-  cursor: pointer;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 0.6rem;
-  list-style: none;
-}
-.module-nav summary::-webkit-details-marker {
-  display: none;
-}
-.module-nav summary::after {
-  content: "+";
-  grid-column: 2;
-  grid-row: 1 / span 3;
-  align-self: center;
-  font: 700 1.1rem var(--mono);
-  color: var(--ink-2);
-}
-.module-nav[open] summary::after {
-  content: "−";
-}
-.rail-kicker {
-  font-size: 0.8rem;
-  color: var(--ink-2);
-}
-.rail-title {
-  font-weight: 720;
-  grid-column: 1;
-}
-.rail-count {
-  grid-column: 1;
-  font-size: 0.82rem;
-  color: var(--ink-2);
-}
-.module-nav nav {
-  margin-top: 0.4rem;
-}
-.rail-sub {
-  margin: 0.8rem 0 0.2rem;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--ink-2);
-}
-.related .rail-sub,
-.toc .rail-sub {
-  margin-top: 0;
-}
-.rail .task,
-.rail .lesson {
-  padding: 0.18rem 0;
-  line-height: 1.35;
-}
-.rail .task > a,
-.rail .lesson > a {
-  color: var(--ink);
-  text-decoration: none;
-}
-.rail .task > a:hover,
-.rail .lesson > a:hover {
-  text-decoration: underline;
-}
-.rail [aria-current="page"] {
-  font-weight: 750;
-}
-.rail .task:has([aria-current="page"]),
-.rail .lesson:has([aria-current="page"]) {
-  background: var(--accent-tint);
-  margin: 0 -0.5rem;
-  padding-inline: 0.5rem;
-  border-radius: 4px;
-}
-.rail-back {
-  margin: 0.7rem 0 0;
-  padding-top: 0.55rem;
-  border-top: 1px solid var(--rule);
-  font-size: 0.86rem;
-}
-.toc {
-  display: none;
-}
-.toc ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-left: 2px solid var(--rule);
-}
-.toc a:hover {
-  color: var(--ink);
-}
-.toc a[aria-current="true"] {
-  color: var(--ink);
-  border-left-color: var(--accent);
-  font-weight: 650;
-}
-
-/* Reading column */
-.reading {
-  min-width: 0;
-  max-width: var(--measure);
-  overflow-wrap: anywhere;
-}
-.reading > :first-child {
-  margin-top: 1rem;
-}
-.reading :where(p, li) {
-  max-width: 72ch;
-  /* No one-word last lines in prose. */
-  text-wrap: pretty;
-}
-.reading li + li {
-  margin-top: 0.2rem;
-}
-.reading strong {
-  font-weight: 720;
-}
-:is(p, li, td, th, dd, summary) > code {
-  font-size: 0.86em;
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  padding: 0.08em 0.3em;
-  border-radius: 3px;
-  overflow-wrap: anywhere;
-}
-/* In table cells, code breaks only where the reader puts a <wbr> (after / = , :), so a
-   column never splits a word; a cell too narrow for that scrolls the table instead. */
-:is(td, th) > code {
-  overflow-wrap: normal;
-}
-/* A block wider than the column fades at the edge it scrolls toward. The covers move with
-   the content (local) and hide the shades (scroll) at each end, so a block that fits shows none. */
-.reading pre:not(.wrapped) {
-  background:
-    linear-gradient(to right, var(--code-bg) 30%, transparent) left / 2.5rem 100% no-repeat local,
-    linear-gradient(to left, var(--code-bg) 30%, transparent) right / 2.5rem 100% no-repeat local,
-    linear-gradient(to right, rgb(0 0 0 / 0.55), transparent) left / 1.25rem 100% no-repeat scroll,
-    linear-gradient(to left, rgb(0 0 0 / 0.55), transparent) right / 1.25rem 100% no-repeat scroll,
-    var(--code-bg);
-}
-pre.wrapped {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-pre .hljs-keyword,
-pre .hljs-built_in {
-  color: #8fd8f0;
-  font-weight: 700;
-}
-pre .hljs-string {
-  color: #f2d28f;
-}
-pre .hljs-comment {
-  color: #9fb3c0;
-}
-pre .hljs-variable,
-pre .hljs-template-variable,
-pre .hljs-number,
-pre .hljs-literal {
-  color: #e1b8f5;
-}
-pre .hljs-attr,
-pre .hljs-section,
-pre .hljs-title {
-  color: #a9dcb8;
-}
-pre .hljs-section {
-  font-weight: 700;
-}
-pre .hljs-meta,
-pre .hljs-bullet,
-pre .hljs-punctuation {
-  color: #9fb3c0;
-}
-pre .hljs-subst {
-  color: var(--code-ink);
-}
-.code-tools {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 1.1rem;
-  padding: 0.35rem 0.5rem;
-  background: var(--code-bar);
-  border-radius: 6px 6px 0 0;
-  border-bottom: 1px solid rgb(255 255 255 / 0.08);
-}
-.code-tools + pre {
-  margin-top: 0;
-  border-radius: 0 0 6px 6px;
-}
-.code-tools .code-lang {
-  margin-right: auto;
-  align-self: center;
-  padding-left: 0.35rem;
-  font: 650 0.72rem/1 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgb(230 237 242 / 0.55);
-}
-.code-tools .code-lang::before {
-  content: "";
-  display: inline-block;
-  width: 0.45em;
-  height: 0.45em;
-  margin-right: 0.5em;
-  border-radius: 1px;
-  background: var(--accent);
-  vertical-align: 0.1em;
-}
-.reading .code-tools button {
-  background: transparent;
-  border: 1px solid rgb(255 255 255 / 0.28);
-  color: var(--code-ink);
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 0.15rem 0.6rem;
-}
-.reading .code-tools button:hover {
-  border-color: rgb(255 255 255 / 0.6);
-  background: transparent;
-}
-.reading .code-tools button[aria-pressed="true"] {
-  background: #cfe3f2;
-  border-color: #cfe3f2;
-  color: #10263a;
-}
-/* "Copied", with a tick in the pass colour; the button keeps its width (see study.js). */
-.reading .code-tools button.copied {
-  border-color: #86dca8;
-  color: #86dca8;
-}
-.code-tools .copied::before {
-  content: "";
-  display: inline-block;
-  width: 0.3em;
-  height: 0.6em;
-  margin: 0 0.5em 0.15em 0.1em;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  rotate: 45deg;
-  vertical-align: middle;
-}
-table {
-  /* Scroll sideways rather than split words: break-word, unlike anywhere, keeps cells wide enough. */
-  overflow-wrap: break-word;
-  border-collapse: collapse;
-  display: block;
-  /* Sideways only: the rows' page-in slide (translate 0.4rem) would otherwise flash a vertical
-     scrollbar for 0.3 s as each table appears. */
-  overflow-x: auto;
-  overflow-y: hidden;
-  max-width: 100%;
-  font-size: 0.93rem;
-  margin: 1.2rem 0;
-  font-variant-numeric: tabular-nums;
-  /* The same edge shades as wide code: a table that scrolls sideways says so. */
-  background:
-    linear-gradient(to right, var(--under, var(--paper)) 30%, transparent) left / 2.5rem 100% no-repeat local,
-    linear-gradient(to left, var(--under, var(--paper)) 30%, transparent) right / 2.5rem 100% no-repeat local,
-    linear-gradient(to right, color-mix(in srgb, var(--ink) 16%, transparent), transparent) left / 1rem 100% no-repeat scroll,
-    linear-gradient(to left, color-mix(in srgb, var(--ink) 16%, transparent), transparent) right / 1rem 100% no-repeat scroll;
-}
-/* Diagrams at their drawn size (views.mjs sets width and height from the SVG), on a quiet card. */
-.reading img.diagram {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin-inline: auto;
-}
-.reading p:has(> img.diagram:only-child) {
-  max-width: none;
-  margin: 1.5rem 0;
-  padding: clamp(0.9rem, 3vw, 1.6rem);
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-}
-td,
-th {
-  padding: 0.45rem 0.7rem;
-  border-bottom: 1px solid var(--rule);
-  text-align: left;
-  vertical-align: top;
-}
-th {
-  border-bottom: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
-  font-weight: 720;
-  white-space: nowrap;
-}
-tbody tr:hover {
-  background: color-mix(in srgb, var(--accent-tint) 60%, transparent);
-}
-blockquote {
-  margin: 1.2rem 0;
-  padding: 0.6rem 1rem;
-  border-left: 4px solid var(--accent);
-  background: var(--accent-tint);
-  border-radius: 0 5px 5px 0;
-}
-blockquote p {
-  margin: 0.3rem 0;
-}
-.reading details,
-.actions details {
-  /* What a table's edge covers paint over. */
-  --under: var(--surface);
-  margin: 1rem 0;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  background: var(--surface);
-  padding: 0 1rem;
-}
-.reading details[open] {
-  padding-bottom: 0.4rem;
-}
-.reading summary {
-  position: relative;
-  cursor: pointer;
-  font-weight: 700;
-  padding: 0.6rem 0 0.6rem 1.4rem;
-  color: var(--ink);
-  list-style: none;
-}
-.reading summary::-webkit-details-marker {
-  display: none;
-}
-/* A chevron that turns down as the section opens, centred on the first line. */
-.reading summary::before {
-  content: "";
-  position: absolute;
-  left: 0.15rem;
-  top: calc(0.6rem + 0.81em);
-  width: 0.45em;
-  height: 0.45em;
-  margin-top: -0.3em;
-  border: solid var(--accent);
-  border-width: 0 2.5px 2.5px 0;
-  rotate: -45deg;
-  transition: rotate 0.2s cubic-bezier(0.3, 0.7, 0.3, 1);
-}
-.reading details[open] > summary::before {
-  rotate: 45deg;
-}
-.reading summary:hover::before {
-  border-color: var(--ink);
-}
-.spoiler summary::before {
-  border-color: var(--partial);
-}
-.solution-box {
-  border-left: 3px solid var(--partial);
-  padding-left: 0.9rem;
-  margin-top: 0.5rem;
-}
-.solution-box pre {
-  max-height: 70vh;
-  overflow: auto;
-}
-.solution-open {
-  font-size: 0.9em;
-}
-.reader-unavailable {
-  color: var(--ink-2);
-}
-
-.actions {
-  --under: var(--surface);
-  margin: 2.5rem 0 0;
-  padding: 1.3rem clamp(1rem, 3vw, 1.5rem);
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-}
-.actions h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.25rem;
-}
-.actions pre {
-  margin-bottom: 0.4rem;
-}
-.read-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.read-toggle .mark {
-  font-size: 1.3rem;
-  transition:
-    border-color 0.15s,
-    background-color 0.2s;
-}
-.read-toggle:hover .mark:not(.read) {
-  border-color: var(--accent);
-}
-.read-toggle:has(input:focus-visible) .mark {
-  outline: 3px solid var(--focus, var(--accent));
-  outline-offset: 2px;
-}
-input[type="search"] {
-  width: 100%;
-  font-size: 0.95rem;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1.5px solid var(--rule-strong);
-  border-radius: 5px;
-  padding: 0.6rem 0.7rem;
-}
-input[type="search"] {
-  font-family: var(--sans);
-  font-size: 1.05rem;
-}
-
-.pager {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-  margin: 2.5rem 0 0;
-}
-.pager a:hover {
-  border-color: var(--accent);
-}
-.pager .next {
-  grid-column: 2;
-  text-align: right;
-}
-.pager-label {
-  font-size: 0.84rem;
-  color: var(--ink-2);
-}
-.pager-title {
-  font-weight: 700;
-  overflow-wrap: normal;
-}
-.pager-title .mark {
-  margin-right: 0.45rem;
 }
 
 /* ---------- Finder dialog ---------- */
@@ -2620,66 +3033,6 @@ input[type="search"] {
   color: var(--accent);
   font-weight: 700;
 }
-@media (min-width: 64rem) {
-  .page.with-rail {
-    transition: grid-template-columns 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), column-gap 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
-  .page.with-rail .rail {
-    transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.3s ease, visibility 0s linear 0s;
-  }
-  /* Hidden: the menu slides left and fades, the column closes, and the reading column takes the full width. */
-  .page.with-rail.rail-off {
-    grid-template-columns: 0 minmax(0, 1fr);
-    column-gap: 0;
-  }
-  .page.with-rail.rail-off .rail {
-    transform: translateX(-2.5rem);
-    opacity: 0;
-    visibility: hidden;
-    transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.3s ease, visibility 0s linear 0.5s;
-  }
-  .page.with-rail.rail-off .page-head,
-  .page.with-rail.rail-off .reading {
-    max-width: none;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .page.with-rail,
-    .page.with-rail .rail {
-      transition: none;
-    }}
-  .page.with-rail {
-    grid-template-columns: 15.5rem minmax(0, 1fr);
-    grid-template-areas:
-      "rail head"
-      "rail body";
-  }
-  .page.with-rail .page-head {
-    grid-area: head;
-  }
-  .page.with-rail .reading {
-    grid-area: body;
-  }
-  .page.with-rail .rail {
-    grid-area: rail;
-    align-self: start;
-    position: sticky;
-    top: 4.6rem;
-    max-height: calc(100vh - 5.6rem);
-    overflow: auto;
-    margin: 0;
-    padding: 0.2rem 0.3rem 1rem 0.2rem;
-    scrollbar-width: thin;
-  }
-  .toc {
-    display: block;
-  }
-  .module-nav summary::after {
-    display: none;
-  }
-  .module-nav summary {
-    cursor: default;
-    pointer-events: none;
-  }}
 @media (max-width: 46rem) {
   .timer-pill {
     left: 0.75rem;
@@ -2696,12 +3049,6 @@ input[type="search"] {
     margin-top: 0.2rem;
     font-size: 0.9rem;
   }
-  .pager {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pager .next {
-    grid-column: 1;
-  }
   .plate {
     gap: 0.8rem;
     padding-inline: 1rem;
@@ -2709,36 +3056,6 @@ input[type="search"] {
   .plate-mark .mark {
     font-size: 1.6rem;
   }}
-/* Sections and the course map's module 9 fold to nothing: grid rows animate to and from 0fr. */
-section.extra,
-li.mod-extra {
-  display: grid;
-  /* minmax(0, …): an unwrapped code line mustn't widen the reading column. */
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition:
-    grid-template-rows 0.45s cubic-bezier(0.2, 0.8, 0.3, 1),
-    opacity 0.35s ease 0.1s,
-    display 0.45s allow-discrete;
-}
-.extra-in {
-  min-width: 0;
-  min-height: 0;
-  overflow: clip;
-}
-/* Folded content ends as display: none, which also takes it out of the tab order, the
-   accessibility tree and margin collapsing. */
-html:not(.extras) section.extra:not(.open),
-html:not(.extras) li.mod-extra {
-  display: none;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 0.45s cubic-bezier(0.2, 0.8, 0.3, 1),
-    opacity 0.2s ease,
-    display 0.45s allow-discrete;
-}
 /* Unfolding starts from nothing, but only once the page has loaded: a page opened with
    extras on shows them at once. */
 @starting-style {
@@ -2748,97 +3065,7 @@ html:not(.extras) li.mod-extra {
     opacity: 0;
   }
 }
-section.extra > .extra-in {
-  border-left: 3px dashed color-mix(in srgb, var(--accent) 40%, var(--rule));
-  padding-left: 1rem;
-}
-section.extra > .extra-in::before {
-  content: "Beyond the exam";
-  display: inline-block;
-  margin-top: 1.4rem;
-  padding: 0.1rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 650;
-  color: var(--accent);
-  background: var(--accent-tint);
-}
-section.extra > .extra-in > :is(h2, h3, h4):first-of-type {
-  margin-top: 0.5rem;
-}
-.toc li.extra,
-.extras-note {
-  max-height: 6rem;
-  overflow: hidden;
-  transition:
-    max-height 0.45s ease,
-    opacity 0.3s ease,
-    visibility 0s;
-}
-html:not(.extras) .toc li.extra,
-html.extras .extras-note {
-  max-height: 0;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    max-height 0.45s ease,
-    opacity 0.2s ease,
-    visibility 0s 0.45s;
-}
-.toc li.extra a {
-  color: var(--ink-2);
-}
-.page-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 1.1rem;
-  margin: 0 0 1rem;
-  font-size: 0.93rem;
-  color: var(--ink-2);
-}
-.page-meta p {
-  margin: 0;
-}
-html.extras .rt-core,
-html:not(.extras) .rt-all {
-  display: none;
-}
-.extras-note .linkish {
-  font-weight: 650;
-}
-.extra-page {
-  margin: 0 0 1.2rem;
-  padding: 0.6rem 1rem;
-  border-left: 4px solid var(--accent);
-  background: var(--accent-tint);
-  border-radius: 0 5px 5px 0;
-  font-weight: 600;
-}
-html.extras .extra-page [data-extras] {
-  display: none;
-}
-html:not(.extras) .extra-toc {
-  display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  section.extra,
-li.mod-extra,
-.toc li.extra,
-.extras-note,
-.reading summary::before,
-.reading .heading-link::before {
-    transition: none !important;
-  }
-  .pager a:hover {
-    translate: none !important;
-  }}
 @media (prefers-reduced-motion: no-preference) {
-  /* Table rows settle in as the page arrives, and their hover tint fades rather than snaps. */
-  .reading tbody tr {
-    animation: page-in 0.3s ease-out both;
-    transition: background-color 0.2s ease;
-  }
      study.js); a page opened at a #section lands there at once. Headings and modules keep
      scroll-margin for the sticky header. */
   html.glide {
@@ -2847,15 +3074,6 @@ li.mod-extra,
   @keyframes focus-in {
     from {
       outline-offset: 6px;
-    }
-  }
-  .code-tools .copied::before {
-    animation: tick-in 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
-  }
-  @keyframes tick-in {
-    from {
-      scale: 0;
-      opacity: 0;
     }
   }
   @view-transition {
@@ -2882,12 +3100,6 @@ li.mod-extra,
       opacity: 0;
     }
   }
-  @keyframes page-in {
-    from {
-      opacity: 0;
-      translate: 0 0.4rem;
-    }
-  }
   .finder[open] {
     animation: finder-in 0.18s cubic-bezier(0.2, 0.8, 0.3, 1);
   }
@@ -2907,30 +3119,6 @@ li.mod-extra,
   @supports (interpolate-size: allow-keywords) {
     :root {
       interpolate-size: allow-keywords;
-    }
-    .reading details::details-content {
-      block-size: 0;
-      overflow: clip;
-      transition:
-        block-size 0.25s ease,
-        content-visibility 0.25s allow-discrete;
-    }
-    .reading details[open]::details-content {
-      block-size: auto;
-    }
-    /* The module list folds the same way above the page on narrow screens, once the page is
-       ready: study.js folds it on load, and that shouldn't animate. */
-    .module-nav::details-content {
-      block-size: 0;
-      overflow: clip;
-    }
-    html.ready .module-nav::details-content {
-      transition:
-        block-size 0.25s ease,
-        content-visibility 0.25s allow-discrete;
-    }
-    .module-nav[open]::details-content {
-      block-size: auto;
     }}}
 @media (prefers-reduced-motion: reduce) {
   .plate.just-passed,
@@ -2943,21 +3131,9 @@ li.mod-extra,
 .console {
     display: none !important;
   }
-  .rail,
-.pager,
-.finder,
-.code-tools {
+  .finder {
     display: none !important;
   }}
-/* A reference answer with several files: each listing under its file name. */
-.solution-file {
-  margin: 1rem 0 0.3rem;
-  font-size: 0.85rem;
-  color: var(--ink-2);
-}
-.solution-file:first-child {
-  margin-top: 0;
-}
 
 /* Question practice and mock exams. A missed answer is marked in red, with an icon and words too. */
 :root {
