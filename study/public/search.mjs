@@ -9,7 +9,7 @@ export const tokens = (query) => words(query);
 
 // Optimal string alignment distance: insert, delete, replace, and swap two neighbouring letters
 // (so "restrat" is one typo from "restart"). Stops early once it is clearly above the limit.
-function distance(a, b, limit) {
+const distance = (a, b, limit) => {
   if (Math.abs(a.length - b.length) > limit) return limit + 1;
   let twoBack = null;
   let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -28,18 +28,18 @@ function distance(a, b, limit) {
     previous = row;
   }
   return previous[b.length];
-}
+};
 
 const typoLimit = (term) => (term.length >= 8 ? 2 : term.length >= 4 ? 1 : 0);
 
-function subsequence(term, text) {
+const subsequence = (term, text) => {
   let i = 0;
   for (const ch of text) if (ch === term[i] && ++i === term.length) return true;
   return false;
-}
+};
 
 // Score one term against one field. `weights` are [exact word, word prefix, substring, typo, letters].
-function fieldScore(term, text, weights) {
+const fieldScore = (term, text, weights) => {
   if (!text) return 0;
   const [exact, prefix, inside, typo, letters] = weights;
   const ws = words(text);
@@ -51,7 +51,7 @@ function fieldScore(term, text, weights) {
   if (limit && ws.some((w) => distance(w, term, limit) <= limit)) return typo;
   if (letters && term.length >= 3 && subsequence(term, fold(text))) return letters;
   return 0;
-}
+};
 
 const TITLE = [100, 80, 60, 40, 15];
 const KEYWORD = [90, 70, 50, 30, 10];
@@ -61,7 +61,7 @@ const NOTE = [20, 20, 12, 0, 0];
 
 // `record` is one entry from searchRecords(): t title, k keywords, c commands, m man pages,
 // r remember line, g gotcha.
-export function scoreRecord(terms, record) {
+export const scoreRecord = (terms, record) => {
   if (!terms.length) return 1;
   let total = 0;
   for (const term of terms) {
@@ -83,4 +83,4 @@ export function scoreRecord(terms, record) {
   const phrase = terms.join(' ');
   if (terms.length > 1 && fold(record.t).includes(phrase)) total += 50;
   return total;
-}
+};

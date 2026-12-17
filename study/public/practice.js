@@ -9,7 +9,7 @@ const DAY = 86_400_000;
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"];
 
 // Builds an element. Text children are text; only fields the server rendered and sanitised use html.
-function el(tag, attrs = {}, ...children) {
+const el = (tag, attrs = {}, ...children) => {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v === null || v === undefined || v === false) continue;
@@ -20,21 +20,18 @@ function el(tag, attrs = {}, ...children) {
   }
   for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) node.append(c);
   return node;
-}
+};
 
 const day = (ts) => new Date(ts).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-function when(ts, now = Date.now()) {
+const when = (ts, now = Date.now()) => {
   const days = Math.round((ts - now) / DAY);
   if (ts <= now) return "now";
   if (days <= 0) return "later today";
   if (days === 1) return "tomorrow";
   return days < 14 ? `in ${days} days` : `on ${day(ts)}`;
-}
+};
 
-const bankNode = document.getElementById("bank");
-if (bankNode) start(JSON.parse(bankNode.textContent));
-
-function start(bank) {
+const start = (bank) => {
   const key = `cf.${bank.slug}.reviews`;
   const historyKey = `cf.${bank.slug}.mocks`;
   const csrf = $("meta[name=study-csrf]")?.content ?? "";
@@ -61,25 +58,25 @@ function start(bank) {
   let events = mergeEvents(bank.events, storage.get(key, []));
   storage.set(key, events);
 
-  async function send(list) {
+  const send = async (list) => {
     if (!bank.save || !list.length) return;
     try {
       await fetch(bank.save, { method: "POST", headers: { "content-type": "application/json", "x-study-csrf": csrf }, body: JSON.stringify({ events: list }) });
     } catch {
       // Kept in this browser; the next page load offers them again.
     }
-  }
+  };
   // Answers this browser holds that the machine's log lacks, such as ones given while offline.
   if (bank.save) {
     const known = new Set(bank.events.map((e) => e.eid));
     send(events.filter((e) => !known.has(e.eid) && byId.has(e.qid)));
   }
-  function record(list) {
+  const record = (list) => {
     events = mergeEvents(events, list);
     if (!storage.set(key, events)) status("This browser could not save your answers (storage is full or blocked). Export them to keep them.");
     send(list);
     summary();
-  }
+  };
   const states = () => reviewState(events, questions);
   const status = (text) => {
     const p = $("[data-io-status]");
@@ -87,7 +84,7 @@ function start(bank) {
   };
 
   // Due count, readiness per domain, and where to practise next.
-  function summary() {
+  const summary = () => {
     const st = states();
     const pool = reviewPool(questions, st);
     const due = pool.filter((q) => isDue(st.get(q.id))).length;
@@ -124,10 +121,10 @@ function start(bank) {
       const last = storage.get(historyKey, []).filter((h) => h.id === span.dataset.mockLast).at(-1);
       span.textContent = last ? `Last attempt: ${Math.round(last.raw * 100)}% on ${day(last.ts)}${last.scaled ? ` (estimated ${last.scaled})` : ""}${last.passed ? ", passed" : ""}.` : "";
     }
-  }
+  };
 
   // One question: stem, scenario, and options as native radio buttons or checkboxes.
-  function questionView(q, order, { header, chosen = [], onChange, scenarioOpen = true }) {
+  const questionView = (q, order, { header, chosen = [], onChange, scenarioOpen = true }) => {
     const multi = q.select > 1;
     const fields = el("fieldset", { class: "options" }, el("legend", { text: multi ? `Choose ${WORDS[q.select] ?? q.select}` : "Choose one" }));
     for (const o of order) {
@@ -144,10 +141,10 @@ function start(bank) {
       el("div", { class: "stem", html: q.stem }),
       fields,
     ].filter(Boolean);
-  }
+  };
 
   // After an answer: each option says why it is right or wrong, then the lesson and the sources.
-  function explain(q, card, chosen) {
+  const explain = (q, card, chosen) => {
     for (const label of $$("[data-option]", card)) {
       const o = q.options.find((x) => x.id === label.dataset.option);
       label.classList.add(o.correct ? "is-correct" : chosen.includes(o.id) ? "is-wrong" : "is-other");
@@ -161,9 +158,9 @@ function start(bank) {
     for (const s of q.sources)
       more.append(el("p", { class: "source" }, el("span", { text: "Source: " }), el("a", { href: s.url, rel: "noopener noreferrer", text: new URL(s.url).hostname + new URL(s.url).pathname }), s.quote ? el("q", { text: s.quote }) : null));
     return more;
-  }
+  };
 
-  function practice() {
+  const practice = () => {
     const root = $("[data-practice]");
     const card = $("[data-card]", root);
     let settings = null;
@@ -179,7 +176,7 @@ function start(bank) {
       }
       run(set, 0, 0, new Set());
     };
-    function run(set, i, right, shownScenarios) {
+    const run = (set, i, right, shownScenarios) => {
       if (i >= set.length) {
         card.replaceChildren(
           el("h2", { text: "Session done" }),
@@ -222,7 +219,7 @@ function start(bank) {
           el("div", { class: "run-row" }, next));
         next.focus();
       });
-    }
+    };
     $("[data-start]", root).addEventListener("click", () => begin());
     root.addEventListener("click", (e) => {
       const b = e.target.closest("[data-practise-domain]");
@@ -231,9 +228,9 @@ function start(bank) {
       begin(b.dataset.practiseDomain);
       card.scrollIntoView({ block: "start" });
     });
-  }
+  };
 
-  function mock() {
+  const mock = () => {
     const root = $("[data-mock]");
     const id = root.dataset.mock;
     const items = questions;
@@ -247,14 +244,14 @@ function start(bank) {
     const confirm = $("[data-mock-confirm]", root);
     const flagButton = $("[data-mock-flag]", root);
 
-    function paintGrid() {
+    const paintGrid = () => {
       grid.replaceChildren(...items.map((q, i) => {
         const answered = (answers[q.id] ?? []).length === q.select;
         const label = `Question ${i + 1}${answered ? ", answered" : ""}${flags.has(q.id) ? ", flagged" : ""}`;
         return el("button", { type: "button", class: `qcell${answered ? " answered" : ""}${flags.has(q.id) ? " flagged" : ""}${i === at ? " current" : ""}`, "aria-label": label, "aria-current": i === at ? "step" : null, "data-go": String(i), text: String(i + 1) });
       }));
-    }
-    function show(i) {
+    };
+    const show = (i) => {
       at = i;
       const q = items[i];
       $("[data-mock-pos]", root).textContent = `Question ${i + 1} of ${items.length}`;
@@ -272,15 +269,15 @@ function start(bank) {
       $("[data-mock-next]", root).disabled = i === items.length - 1;
       confirm.hidden = true;
       paintGrid();
-    }
-    function tick() {
+    };
+    const tick = () => {
       const left = deadline - Date.now();
       if (left <= 0) return finish(true);
       const m = Math.floor(left / 60_000), s = Math.floor((left % 60_000) / 1000);
       clock.textContent = `${m}:${String(s).padStart(2, "0")} left`;
       clock.classList.toggle("low", left < 5 * 60_000);
-    }
-    function finish(timeUp = false) {
+    };
+    const finish = (timeUp = false) => {
       if (done) return;
       done = true;
       clearInterval(timer);
@@ -315,7 +312,7 @@ function start(bank) {
       $("[data-retake]", out).addEventListener("click", () => location.reload());
       out.focus();
       out.scrollIntoView({ block: "start" });
-    }
+    };
     $("[data-mock-start]", root).addEventListener("click", () => {
       $("[data-mock-intro]", root).hidden = true;
       $("[data-mock-run]", root).hidden = false;
@@ -347,9 +344,9 @@ function start(bank) {
       confirm.textContent = `${open} question${open === 1 ? " has" : "s have"} no complete answer and will count as wrong. Select “Finish and score” again to score it now.`;
       setTimeout(() => delete confirm.dataset.armed, 8000);
     });
-  }
+  };
 
-  function io() {
+  const io = () => {
     $("[data-export]")?.addEventListener("click", () => {
       const blob = new Blob([JSON.stringify({ course: bank.slug, events }, null, 1)], { type: "application/json" });
       const a = el("a", { href: URL.createObjectURL(blob), download: `${bank.slug}-answers-${new Date().toISOString().slice(0, 10)}.json` });
@@ -378,10 +375,13 @@ function start(bank) {
       status(`Imported ${fresh.length} new answer${fresh.length === 1 ? "" : "s"} from ${file.name}. ${events.length} in all.`);
       e.target.value = "";
     });
-  }
+  };
 
   summary();
   if ($("[data-practice]")) practice();
   if ($("[data-mock]") && questions.length) mock();
   io();
-}
+};
+
+const bankNode = document.getElementById("bank");
+if (bankNode) start(JSON.parse(bankNode.textContent));

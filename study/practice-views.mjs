@@ -12,7 +12,7 @@ const jsonScript = (id, data) =>
  * The bank as the browser sees it. Text is rendered HTML; links go to reader pages. `events` are
  * the answers this machine holds (local app only), `save` where new ones are sent (or null).
  */
-export function bankData(config, bank, catalog, { events = [], save = null, items = null } = {}) {
+export const bankData = (config, bank, catalog, { events = [], save = null, items = null } = {}) => {
   const html = (source, inline = false) => (source ? catalog.fragment(source, { inline }).html : "");
   const label = (href) => {
     const path = href ? href.split("#")[0] : "";
@@ -41,12 +41,12 @@ export function bankData(config, bank, catalog, { events = [], save = null, item
     events,
     save,
   };
-}
+};
 
 const crumb = `<nav class="crumb" aria-label="Breadcrumb"><ol><li><a href="/">Study guide</a></li></ol></nav>`;
 const noscript = `<noscript><p class="notice">Practice runs in your browser and needs JavaScript. In a terminal, <code>bin/course quiz</code> does the same.</p></noscript>`;
 
-export function practicePage(course, config, data, { readOnly = false } = {}) {
+export const practicePage = (course, config, data, { readOnly = false } = {}) => {
   const domains = config.domains.map((d) => `<option value="${escape(d.id)}">${escape(d.name)} (${d.weight}% of the exam)</option>`).join("");
   const tasks = [...config.tasks.values()].map((t) => `<option value="${escape(t.id)}">${escape(t.id)} ${escape(t.text)}</option>`).join("");
   const mocks = config.mocks.filter((m) => m.kind === "questions");
@@ -76,9 +76,9 @@ export function practicePage(course, config, data, { readOnly = false } = {}) {
   ${noscript}
   ${jsonScript("bank", data)}
 </div>`;
-}
+};
 
-export function mockPage(course, config, mock, form, data, { readOnly = false, problem = null } = {}) {
+export const mockPage = (course, config, mock, form, data, { readOnly = false, problem = null } = {}) => {
   const head = `<div class="page-head"><nav class="crumb" aria-label="Breadcrumb"><ol><li><a href="/">Study guide</a></li><li><a href="/practice">Practice</a></li></ol></nav><h1>${escape(mock.title)}</h1></div>`;
   if (!form)
     return `<div class="page mock-page">${head}<p class="notice">This mock exam has no form yet: ${escape(problem ?? "its question pool is too small")}. <code>bin/course audit</code> says what is missing.</p></div>`;
@@ -110,10 +110,10 @@ export function mockPage(course, config, mock, form, data, { readOnly = false, p
   ${noscript}
   ${jsonScript("bank", data)}
 </div>`;
-}
+};
 
 /** What the dashboard needs to count what is due: ids, wording hashes and domains, no text. */
-export function bankSummary(config, bank, { events = [], save = null } = {}) {
+export const bankSummary = (config, bank, { events = [], save = null } = {}) => {
   return {
     slug: config.slug,
     domains: config.domains.map((d) => ({ id: d.id, name: d.name, weight: d.weight })),
@@ -121,13 +121,13 @@ export function bankSummary(config, bank, { events = [], save = null } = {}) {
     events,
     save,
   };
-}
+};
 
 /** The dashboard's practice card: filled in by practice.js from the browser's answers. */
-export function practiceSummary(data) {
+export const practiceSummary = (data) => {
   return `<section class="practice-summary" data-practice-summary aria-labelledby="practice-title"><h2 id="practice-title">Practice questions</h2>
     <p data-due-line>${data.questions.filter((q) => q.pool === "practice").length} questions to practise.</p>
     <p class="recommend" data-recommend hidden></p>
     <p><a class="button" href="/practice">Practise</a></p>
     ${jsonScript("bank", data)}</section>`;
-}
+};

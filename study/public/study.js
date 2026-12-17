@@ -37,7 +37,7 @@ let pill = null,
 
 // Remember the last page read; offer it on the home page. Only links the server
 // rendered into the finder are used, so a stored value cannot create a link.
-function lastPage() {
+const lastPage = () => {
   const key = `${NS}.last`;
   const page = document.body.dataset.page;
   if (page?.endsWith(".md")) {
@@ -52,10 +52,10 @@ function lastPage() {
   byId("resume").href = link.href;
   byId("resume").textContent = link.querySelector(".f-title").firstChild.textContent;
   card.hidden = false;
-}
+};
 
 // Lessons have no checker, so "read" is the learner's own mark, kept in this browser.
-function readMarks() {
+const readMarks = () => {
   const key = `${NS}.read`;
   let read;
   try {
@@ -86,10 +86,10 @@ function readMarks() {
     });
   }
   paint();
-}
+};
 
 // A mark that has just been set pops in and draws its tick.
-function tick(el) {
+const tick = (el) => {
   if (!motion()) return;
   el.animate([{ scale: 0.55 }, { scale: 1.18, offset: 0.6 }, { scale: 1 }], {
     duration: 420,
@@ -102,10 +102,10 @@ function tick(el) {
     ],
     { duration: 300, delay: 120, easing: "ease-out", fill: "backwards" },
   );
-}
+};
 
 // The exam date, kept in this browser: days left, and the pace that passes every core task.
-function examDay() {
+const examDay = () => {
   const box = document.querySelector("[data-exam]");
   if (!box) return;
   const key = `${NS}.exam`;
@@ -145,9 +145,9 @@ function examDay() {
     paint();
   });
   paint();
-}
+};
 
-function finder() {
+const finder = () => {
   const dialog = byId("finder");
   if (!dialog) return;
   const input = byId("find"),
@@ -229,10 +229,10 @@ function finder() {
     const i = links.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
     (i < 0 ? input : links[Math.min(i, links.length - 1)]).focus();
   });
-}
+};
 
 // Code keeps its own line breaks; "Wrap lines" folds long ones for reading.
-function codeTools() {
+const codeTools = () => {
   for (const pre of all("article pre:has(code)")) {
     const tools = document.createElement("div");
     tools.className = "code-tools";
@@ -291,10 +291,10 @@ function codeTools() {
     pre.before(tools);
     scrollable();
   }
-}
+};
 
 // The module list is always open beside the page on wide screens and folded above it on narrow ones.
-function rail() {
+const rail = () => {
   const nav = document.querySelector(".module-nav");
   if (!nav) return;
   const wide = matchMedia("(min-width: 64rem)");
@@ -304,10 +304,10 @@ function rail() {
   nav.querySelector("summary").addEventListener("click", (e) => {
     if (wide.matches) e.preventDefault();
   });
-}
+};
 
 // Highlight the section being read in "On this page".
-function contents() {
+const contents = () => {
   const links = all(".toc a");
   if (!links.length) return;
   const targets = links
@@ -324,7 +324,7 @@ function contents() {
   addEventListener("scroll", () => (frame ||= requestAnimationFrame(update)), { passive: true });
   document.querySelector("[data-env-choice]")?.addEventListener("change", update);
   update();
-}
+};
 
 // The run buttons: the course's own scripts (check, setup, mark, unmark), run by the server on
 // this machine or in the lab. Output streams into one console; the result updates the page.
@@ -343,7 +343,7 @@ const RESULT = {
   error: "Didn't finish",
 };
 
-function runs() {
+const runs = () => {
   const panel = byId("console");
   if (!panel) return;
   const log = byId("log"),
@@ -365,7 +365,7 @@ function runs() {
     log.append(span);
     if (follow) log.scrollTop = log.scrollHeight;
   };
-  async function stream(response) {
+  const stream = async (response) => {
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "",
       final = null;
@@ -385,7 +385,7 @@ function runs() {
     }
     if (!final) throw new Error("The script stopped without a result. The output above shows how far it got.");
     return final;
-  }
+  };
 
   // A destructive button asks once more, in place, instead of a browser dialog.
   const confirmed = (button) => {
@@ -440,7 +440,7 @@ function runs() {
     }
   });
 
-  function finish(action, id, result) {
+  const finish = (action, id, result) => {
     const { status } = result;
     panel.dataset.state = status;
     badge.textContent = RESULT[status] ?? status;
@@ -474,18 +474,18 @@ function runs() {
       celebrate(action !== "mark");
     }
     if (action === "unmark" && status === "done") panel.hidden = true;
-  }
-}
+  };
+};
 
 const motion = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
-function fragment(html) {
+const fragment = (html) => {
   const template = document.createElement("template");
   template.innerHTML = html;
   return template.content;
-}
+};
 
 // Every mark for a drill on the page (sidebar, pager, finder) follows the new record.
-function repaint(states) {
+const repaint = (states) => {
   for (const el of all("[data-task]")) {
     const st = states[el.dataset.task];
     if (!st) continue;
@@ -499,10 +499,10 @@ function repaint(states) {
       if (st.includes("next")) el.classList.add("is-next");
     }
   }
-}
+};
 
 // PASSED! The stamp lands on the plate, then the course's own slots burst out of it.
-function celebrate(burst) {
+const celebrate = (burst) => {
   const plate = byId("plate");
   if (!plate) return;
   plate.classList.add("just-passed");
@@ -535,34 +535,34 @@ function celebrate(burst) {
     );
   }
   setTimeout(() => layer.remove(), 2600);
-}
+};
 
 // A practice timer against the task sheet's target time. It keeps running across pages and
 // reloads (one at a time), and stops when the task is recorded as passed.
 const taskTitle = (id) => (id.startsWith("mock-") ? `Mock exam ${id.slice(5).toUpperCase()}` : `Drill ${id}`);
-function readTimer() {
+const readTimer = () => {
   try {
     const t = JSON.parse(storage.get(TIMER_KEY));
     if (/^(\d\d|mock-[a-z0-9]+)$/.test(t?.id) && Number.isFinite(t.start) && t.minutes > 0 && t.minutes <= 600) return t;
   } catch {}
   return null;
-}
-function clock(ms) {
+};
+const clock = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   const two = (n) => String(n).padStart(2, "0");
   const h = Math.floor(s / 3600);
   return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`;
-}
-function paintTimerButtons() {
+};
+const paintTimerButtons = () => {
   const t = readTimer();
   for (const b of all("[data-timer]")) {
     const running = t?.id === b.dataset.timer;
     b.textContent = running ? "Stop the timer" : `Start a ${b.dataset.minutes}-minute timer`;
     b.setAttribute("aria-pressed", String(running));
   }
-}
+};
 
-function timerPill() {
+const timerPill = () => {
   if (pill) return pill;
   pill = document.createElement("aside");
   pill.className = "timer-pill";
@@ -575,8 +575,8 @@ function timerPill() {
   });
   document.body.append(pill);
   return pill;
-}
-function showTimer() {
+};
+const showTimer = () => {
   clearInterval(ticker);
   paintTimerButtons();
   const t = readTimer();
@@ -608,9 +608,9 @@ function showTimer() {
   };
   tick();
   ticker = setInterval(tick, 1000);
-}
+};
 // On a recorded pass of the timed task: stop, show the time, and return it for the verdict.
-function finishTimer(id) {
+const finishTimer = (id) => {
   const t = readTimer();
   if (t?.id !== id) return "";
   const elapsed = Date.now() - t.start;
@@ -629,8 +629,8 @@ function finishTimer(id) {
   const minutes = Math.floor(elapsed / 60000),
     seconds = Math.floor(elapsed / 1000) % 60;
   return `Time: ${minutes} min ${seconds} s, ${elapsed <= t.minutes * 60000 ? "inside" : "over"} the ${t.minutes}-minute target.`;
-}
-function timer() {
+};
+const timer = () => {
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-timer]");
     if (!b) return;
@@ -648,7 +648,7 @@ function timer() {
   // Another tab started or stopped a timer.
   addEventListener("storage", (e) => e.key === TIMER_KEY && showTimer());
   showTimer();
-}
+};
 
 // Extras: material beyond the exam objectives. Off by default; the server renders the page in
 // the saved state (a cookie), so nothing flashes, and the CSS animates each change.
@@ -657,7 +657,7 @@ const collapsed = (el) => {
   const extra = el.closest(".extra");
   return Boolean(extra) && !extrasOn() && !extra.classList.contains("open");
 };
-function extras() {
+const extras = () => {
   const paint = () => {
     for (const b of all('[role="switch"][data-extras]')) b.setAttribute("aria-checked", String(extrasOn()));
   };
@@ -681,19 +681,19 @@ function extras() {
   reveal();
   // From now on, extras that appear animate in (see @starting-style in the CSS).
   requestAnimationFrame(() => document.documentElement.classList.add("ready"));
-}
+};
 
 // A link to a section of this page glides there (CSS: html.glide). Only links followed here:
 // opening a page at a #section jumps straight to it rather than scrolling down from the top.
-function glide() {
+const glide = () => {
   document.addEventListener("click", (e) => {
     const a = e.target.closest?.("a[href*='#']");
     if (a && a.origin === location.origin && a.pathname === location.pathname)
       document.documentElement.classList.add("glide");
   });
-}
+};
 
-function environment() {
+const environment = () => {
   const control = document.querySelector("[data-env-control]");
   const choice = document.querySelector("[data-env-choice]");
   if (!control || !choice) return;
@@ -731,12 +731,12 @@ function environment() {
   };
   addEventListener("hashchange", reveal);
   reveal();
-}
+};
 
-function welcomeLink() {
+const welcomeLink = () => {
   const link = document.querySelector("[data-welcome-continue]");
   if (link && location.pathname.startsWith("/read/") && location.hash) link.hash = location.hash;
-}
+};
 
 // Start last, once every declaration above is initialized.
 lastPage();
@@ -753,7 +753,7 @@ extras();
 examDay();
 
 // The exam countdown in the header, from the same date the dashboard keeps, so it shows on every page.
-function headerExam() {
+const headerExam = () => {
   const el = document.querySelector("[data-header-exam]");
   if (!el) return;
   const [y, m, d] = (storage.get(`${NS}.exam`) ?? "").split("-").map(Number);
@@ -763,11 +763,11 @@ function headerExam() {
   if (days < 0) return;
   el.textContent = days === 0 ? "Exam day" : days === 1 ? "Exam tomorrow" : `${days} days to exam`;
   el.hidden = false;
-}
+};
 headerExam();
 
 // The lesson's side menu can slide away, and the reading column takes the full width. The choice is kept in this browser.
-function railToggle() {
+const railToggle = () => {
   const page = document.querySelector(".page.with-rail");
   const button = document.querySelector("[data-rail-toggle]");
   if (!page || !button) return;
@@ -783,6 +783,6 @@ function railToggle() {
     storage.set(`${NS}.rail`, open ? "on" : "off");
     show(open);
   });
-}
+};
 railToggle();
 glide();
