@@ -4,6 +4,10 @@ The study app, drill harness and course CLI that every course-forge study course
 install it from this repo by version tag; the forge (`~/Playground/studying`: the course-forge
 skill, the course template and `bin/forge`) makes and updates the courses.
 
+![The study app's course page for the demo course: one of four core tasks passed on the course line, the next drill with what to read, do and check, and practice readiness by exam domain](docs/screenshot.png)
+
+![A practice question after a wrong answer: the right option and the chosen one are marked, every option says why, and the lesson and source to read are linked](docs/screenshot-practice.png)
+
 ## How a course uses it
 
 A course's `package.json` pins a tag:
