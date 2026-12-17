@@ -17,6 +17,7 @@
   "exports": {
     "./assert": "./lib/assert.mjs",
     "./claude": "./lib/claude.mjs",
+    "./claude-code": "./lib/claude-code.mjs",
     "./claude-script": "./lib/claude-script.mjs",
     "./pricing": "./lib/pricing.mjs",
     "./run": "./lib/run.mjs",
