@@ -383,7 +383,7 @@ test('simulatePreToolUse: input it can\'t read, failures, and onFailure "block"'
   assert.deepEqual([garbage.blocked, garbage.failClosedOnly], [true, false], 'the event JSON can be replaced');
 });
 
-test('hookOutcome runs one command on one event (shell form through bash by default)', async t => {
+test('hookOutcome runs one command on one event (shell form through sh -c by default, as on Linux)', async t => {
   const dir = await project(t, { 'guard.sh': GUARD });
   const deny = await hookOutcome(`sh ${dir}/guard.sh`, { tool_name: 'Bash', tool_input: { command: 'rm -rf x' } }, { cwd: dir });
   assert.deepEqual([deny.decision, deny.via, deny.code], ['deny', 'exit 2', 2]);
