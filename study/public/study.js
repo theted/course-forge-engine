@@ -115,9 +115,11 @@ const examDay = () => {
   const key = `${NS}.exam`;
   const input = box.querySelector("[data-exam-date]"),
     count = box.querySelector("[data-exam-count]"),
-    label = box.querySelector("[data-exam-label]");
+    label = box.querySelector("[data-exam-label]"),
+    pace = document.querySelector("[data-exam-pace]");
   const left = Number(box.dataset.left);
   const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const span = (cls, text) => Object.assign(document.createElement(cls === "exam-num" ? "strong" : "span"), { className: cls, textContent: text });
   const paint = () => {
     const value = storage.get(key) ?? "";
     const [y, m, d] = value.split("-").map(Number);
@@ -125,23 +127,20 @@ const examDay = () => {
     const days = d ? Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5) : -1;
     input.value = value;
     count.hidden = days < 0;
-    // Once set, the sentence says the date; the field stays, quietly, to change it.
+    if (pace) pace.hidden = days < 0;
+    // Once set, the figure says the date; the field stays, quietly, to change it.
     box.classList.toggle("set", days >= 0);
     label.textContent = days < 0 ? "When is your exam?" : "Change the exam date";
     label.classList.toggle("vh", days >= 0);
     if (days < 0) return;
     const on = longDay.format(new Date(y, m - 1, d));
-    const tasks = left === 0 ? "Every core task is passed." : `${left} core task${left === 1 ? "" : "s"} left`;
-    count.replaceChildren();
-    const strong = document.createElement("strong");
-    if (days === 0) {
-      strong.textContent = "Exam day.";
-      count.append(strong, " Good luck.");
-      return;
-    }
-    strong.textContent = days === 1 ? "Tomorrow" : `${days} days`;
-    count.append(strong, days === 1 ? ` is your exam, ${on}. ` : ` until your exam on ${on}. `);
-    count.append(left === 0 || days === 1 ? `${tasks}${left ? "." : ""}` : `${tasks}: about ${Math.ceil(left / days)} a day.`);
+    if (days === 0) count.replaceChildren(span("exam-num", "Today"), span("exam-words", `is your exam, ${on}. Good luck.`));
+    else if (days === 1) count.replaceChildren(span("exam-num", "Tomorrow"), span("exam-words", `is your exam, ${on}`));
+    else count.replaceChildren(span("exam-num", String(days)), span("exam-words", `days to your exam on ${on}`));
+    if (!pace) return;
+    const tasks = `${left} core task${left === 1 ? "" : "s"} left`;
+    pace.textContent =
+      left === 0 ? "Every core task is passed." : days <= 1 ? `${tasks}.` : `${tasks}: about ${Math.ceil(left / days)} a day until the exam.`;
   };
   input.addEventListener("change", () => {
     if (input.value) storage.set(key, input.value);

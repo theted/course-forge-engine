@@ -116,6 +116,7 @@ export const mockPage = (course, config, mock, form, data, { readOnly = false, p
 export const bankSummary = (config, bank, { events = [], save = null } = {}) => {
   return {
     slug: config.slug,
+    exam: { passing: config.exam.passing },
     domains: config.domains.map((d) => ({ id: d.id, name: d.name, weight: d.weight })),
     questions: [...bank.questions.values()].map((q) => ({ id: q.id, hash: q.hash, domain: q.domain, pool: q.pool })),
     events,
@@ -126,8 +127,10 @@ export const bankSummary = (config, bank, { events = [], save = null } = {}) => 
 /** The dashboard's practice card: filled in by practice.js from the browser's answers. */
 export const practiceSummary = (data) => {
   return `<section class="practice-summary" data-practice-summary aria-labelledby="practice-title"><h2 id="practice-title">Practice questions</h2>
-    <p data-due-line>${data.questions.filter((q) => q.pool === "practice").length} questions to practise.</p>
+    <p class="due-line" data-due-line>${data.questions.filter((q) => q.pool === "practice").length} questions to practise.</p>
+    <div class="ready-mini" data-ready-mini hidden></div>
+    <p class="streak" data-streak hidden></p>
     <p class="recommend" data-recommend hidden></p>
-    <p><a class="button" href="/practice">Practise</a></p>
+    <p class="run-row"><a class="button secondary" href="/practice">Practise</a></p>
     ${jsonScript("bank", data)}</section>`;
 };

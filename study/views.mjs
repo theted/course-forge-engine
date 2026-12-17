@@ -118,7 +118,7 @@ const ring = (view) => {
   return `<figure class="ring" role="img" aria-label="${label}"><svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
     <defs><pattern id="ring-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hatch-bg" width="6" height="6"/><rect class="hatch-fg" width="3" height="6"/></pattern></defs>
     <circle class="ring-track" cx="60" cy="60" r="50"/>${arc("ring-partial", pct(partial), pct(done))}${arc("ring-pass", pct(done), 0)}</svg>
-    <span class="ring-figure" aria-hidden="true"><span class="ring-num">${shown}<span class="ring-pct">%</span></span><span class="ring-label">passed</span></span></figure>`;
+    <span class="ring-figure" aria-hidden="true"><span class="ring-num">${shown}<span class="ring-pct">%</span></span></span></figure>`;
 };
 
 const taskItem = (course, view, { id, twin }, { here = false, compact = false } = {}) => {
@@ -406,7 +406,7 @@ const nextUp = (course, view, opts) => {
   const id = snap.next;
   if (!id) {
     const allPassed = snap.done === snap.total;
-    return `<section class="next-up done" aria-labelledby="next-title"><h2 id="next-title">${allPassed ? "Course complete" : "Every core task has a record"}</h2>
+    return `<section class="next-up done" aria-labelledby="next-title"><h2 id="next-title" class="next-task">${allPassed ? "Course complete" : "Every core task has a record"}</h2>
     <p>${
       allPassed
         ? `Every core drill and mock exam is done. Book the exam, keep your recall fresh with the self-check questions, and retake a mock a few days before it.`
@@ -415,9 +415,12 @@ const nextUp = (course, view, opts) => {
   }
   const mod = course.modules.find((m) => m.core.includes(id));
   const reading = mod.docs.map((d) => lessonItem(course.lessons.get(d))).join("");
+  const sheet = course.drill(id);
+  const minutes = course.mock(id)?.minutes ?? (Number.isInteger(sheet.meta?.minutes) ? sheet.meta.minutes : null);
   return `<section class="next-up" aria-labelledby="next-title">
     <h2 id="next-title" class="next-kicker">Up next <span>in module ${escape(mod.id)}: ${escape(mod.title)}</span></h2>
     <p class="next-task"><a href="${escape(taskHref(course, id))}"><span class="id">${escape(shortId(id))}</span> ${escape(taskName(course, id))}</a></p>
+    ${drillFacts(course, id, sheet.meta, minutes)}
     <ol class="steps">
       <li><span class="step-label">Read</span><ul class="lessons">${reading}</ul></li>
       <li><span class="step-label">Do</span><p>Work through the task sheet without the hints first.</p></li>
@@ -427,29 +430,27 @@ const nextUp = (course, view, opts) => {
           : checkPhrase(course, id)
       }.</p></li>
     </ol>
-    <a class="button" href="${escape(taskHref(course, id))}">Open ${isMock(id) ? escape(lowerFirst(taskName(course, id))) : `drill ${escape(id)}`}</a></section>`;
+    <p class="run-row"><a class="button" href="${escape(taskHref(course, id))}">Open ${isMock(id) ? escape(lowerFirst(taskName(course, id))) : `drill ${escape(id)}`}</a></p></section>`;
 };
 
 export const dashboard = (course, view, { can = () => false, practice = "" } = {}) => {
-  const { snap, issue, source } = view;
+  const { snap, issue } = view;
   const core = new Set(course.modules.flatMap((m) => m.core));
   const all = course.modules.flatMap(moduleTasks);
   const partials = snap ? all.filter(({ id }) => snap.records[id]?.status === "partial") : [];
+  const twins = course.modules.some((m) => m.twins.length);
   const legend = `<ul class="legend" aria-label="Legend">
     <li>${mark("pass")}Passed</li><li>${mark("partial")}Partial pass</li><li>${mark("none")}Not passed yet</li>
-    <li>${mark("none next")}Up next</li><li><span class="mark none twin" aria-hidden="true"></span>Optional twin</li></ul>`;
-  const hero = `<section class="hero" id="progress" aria-labelledby="progress-title"><div class="hero-top"><div class="hero-text">
+    <li>${mark("none next")}Up next</li>${twins ? `<li><span class="mark none twin" aria-hidden="true"></span>Optional twin, not counted in the ${snap?.total ?? "core"}</li>` : ""}</ul>`;
+  const hero = `<section class="hero" id="progress" aria-labelledby="progress-title"><div class="hero-top">${snap ? ring({ ...view, core }) : ""}<div class="hero-text">
     <h1 id="progress-title">${escape(headline(course, { ...view, firstCore: course.modules.flatMap((m) => m.core)[0] }))}</h1>
-    ${
-      issue
-        ? `<p class="issue" role="status">${escape(issue)}</p>`
-        : `<p class="source">Progress comes from ${escape(source)}. Optional twins don't count toward the ${snap.total}.</p>`
-    }${snap ? `<div class="exam-day" data-exam data-left="${snap.total - snap.done}"><p class="exam-count" data-exam-count hidden></p><label class="exam-set"><span data-exam-label>When is your exam?</span><input type="date" data-exam-date></label></div>` : ""}</div>${snap ? ring({ ...view, core }) : ""}</div>
+    ${issue ? `<p class="issue" role="status">${escape(issue)}</p>` : `<p class="pace" data-exam-pace hidden></p>`}</div>${
+      snap ? `<div class="exam-day" data-exam data-left="${snap.total - snap.done}"><p class="exam-count" data-exam-count hidden></p><label class="exam-set"><span data-exam-label>When is your exam?</span><input type="date" data-exam-date></label></div>` : ""
+    }</div>
     ${snap ? strip(course, view) + legend : ""}</section>`;
   const tools = course.tools.map(({ path, label, section }) => [path, label, section]);
   const side = `<div class="side">
     ${practice}
-    <section class="resume" id="resume-card" hidden aria-labelledby="resume-title"><h2 id="resume-title">Pick up where you left off</h2><p><a id="resume" href="/"></a></p></section>
     ${
       partials.length
         ? `<section aria-labelledby="partial-title"><h2 id="partial-title">Partial passes to finish</h2><ul class="tasks">${partials.map((t) => taskItem(course, view, t)).join("")}</ul></section>`
@@ -460,6 +461,7 @@ export const dashboard = (course, view, { can = () => false, practice = "" } = {
     .map((m) => {
       const passed = m.core.filter((id) => state(view, id) === "pass").length;
       const complete = snap && m.core.length > 0 && passed === m.core.length;
+      const current = Boolean(snap?.next) && m.core.includes(snap.next);
       const count = isExtraModule(m)
         ? "Optional extra beyond the exam: reading and hands-on, no drills"
         : !m.core.length
@@ -467,18 +469,19 @@ export const dashboard = (course, view, { can = () => false, practice = "" } = {
         : snap
           ? `${passed} of ${plural(m.core.length, "core task")} passed`
           : plural(m.core.length, "core task");
-      const open = isExtraModule(m) ? `<li class="extra mod-extra" id="module-${escape(m.id)}"><div class="extra-in"><div class="mod">` : `<li class="mod${complete ? " complete" : ""}" id="module-${escape(m.id)}">`;
+      const open = isExtraModule(m) ? `<li class="extra mod-extra" id="module-${escape(m.id)}"><div class="extra-in"><div class="mod">` : `<li class="mod${complete ? " complete" : ""}${current ? " current" : ""}" id="module-${escape(m.id)}">`;
       return `${open}
       <div class="mod-head"><span class="mod-num" aria-hidden="true">${complete ? CHECK : escape(m.id)}</span>
-      <h3><span class="vh">Module ${escape(m.id)}: </span>${escape(m.title)}</h3><p class="mod-count">${count}${complete ? '<span class="vh">, module complete</span>' : ""}</p>${art(m)}</div>
+      <h3><span class="vh">Module ${escape(m.id)}: </span>${escape(m.title)}</h3><p class="mod-count">${count}${complete ? '<span class="vh">, module complete</span>' : ""}${current ? '<span class="vh">, your next task is here</span>' : ""}</p>${art(m)}</div>
       <div class="mod-body"><ul class="lessons">${m.docs.map((d) => lessonItem(course.lessons.get(d))).join("")}</ul>
       ${m.core.length ? `<ul class="tasks">${moduleTasks(m).map((t) => taskItem(course, view, t)).join("")}</ul>` : ""}</div>${isExtraModule(m) ? "</div></div>" : ""}</li>`;
     })
     .join("");
   const nextOpts = snap?.next ? runOptions(snap.next, { can }) : {};
-  return `${hero}<div class="cols">${nextUp(course, view, nextOpts)}${side}</div>
+  const resume = `<p class="resume" id="resume-card" hidden>Last page you read: <a id="resume" href="/"></a></p>`;
+  return `${hero}<div class="cols"><div class="main-col">${nextUp(course, view, nextOpts)}${resume}</div>${side}</div>
     <section class="course" id="course" aria-labelledby="course-title"><h2 id="course-title">Course map</h2>
-    <p class="course-intro">Read the lessons, then do the drills, module by module. ${anchor("docs/00-roadmap.md", "The syllabus")} explains the route.</p>
+    <p class="course-intro">Read the lessons, then do the drills, module by module.${course.has("docs/00-roadmap.md") ? ` ${anchor("docs/00-roadmap.md", "The syllabus")} explains the route.` : ""}</p>
     <ol class="map">${map}</ol></section>`;
 };
 
