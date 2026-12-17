@@ -27,6 +27,10 @@ const storage = {
   },
 };
 
+// Whether a key press is text going into a field, rather than a shortcut.
+const typing = (e) =>
+  Boolean(e.target.closest?.("input:not([type=checkbox], [type=radio], [type=button]), textarea, select, [contenteditable]"));
+
 // Browser state is kept per course: the server names the course on <body data-ns>.
 const NS = `cf.${document.body.dataset.ns || "course"}`;
 // Practice timer state (see timer() below), declared before the page code runs.
@@ -199,10 +203,7 @@ const finder = () => {
     if (e.target === dialog) dialog.close();
   });
   document.addEventListener("keydown", (e) => {
-    const typing = e.target.closest?.(
-      "input:not([type=checkbox], [type=radio], [type=button]), textarea, select, [contenteditable]",
-    );
-    if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key === "/" && !typing(e) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       open();
     }
@@ -738,7 +739,54 @@ const welcomeLink = () => {
   if (link && location.pathname.startsWith("/read/") && location.hash) link.hash = location.hash;
 };
 
+// Display settings: theme and text size. Kept as cookies on this host, so every course served from
+// it shares them; theme.js applies them before the first paint.
+const display = () => {
+  const root = document.documentElement;
+  const keep = (name, value) =>
+    (document.cookie = `cf_${name}=${value}; Path=/; SameSite=Strict; Max-Age=${value ? 31536000 : 0}`);
+  for (const [name, standard] of [["theme", "auto"], ["text", "medium"]]) {
+    const group = document.querySelector(`[data-choice="${name}"]`);
+    if (!group) continue;
+    group.hidden = false;
+    const current = root.dataset[name] ?? standard;
+    for (const input of all("input", group)) input.checked = input.value === current;
+    group.addEventListener("change", (e) => {
+      const { value } = e.target;
+      if (value === standard) delete root.dataset[name];
+      else root.dataset[name] = value;
+      keep(name, value === standard ? "" : value);
+    });
+  }
+};
+
+// Single keys, when nothing is being typed and no dialog is open: n and p turn the page, m folds
+// the side menu, ? lists the shortcuts.
+const shortcuts = () => {
+  const dialog = byId("keys");
+  if (!dialog) return;
+  const open = () => !dialog.open && dialog.showModal();
+  for (const button of all("[data-keys]")) {
+    button.hidden = false;
+    button.addEventListener("click", open);
+  }
+  dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
+  document.addEventListener("keydown", (e) => {
+    if (typing(e) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
+    if (e.key === "?") {
+      e.preventDefault();
+      open();
+    } else if (e.key === "n" || e.key === "p") {
+      const link = document.querySelector(`a[rel="${e.key === "n" ? "next" : "prev"}"]`);
+      if (link) location.href = link.href;
+    } else if (e.key === "m") document.querySelector("[data-rail-toggle]:not([hidden])")?.click();
+  });
+};
+
 // Start last, once every declaration above is initialized.
+display();
+shortcuts();
 lastPage();
 readMarks();
 finder();

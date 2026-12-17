@@ -12,7 +12,7 @@ import { addReviews, readReviews, reviewsFile } from "../lib/reviews.mjs";
 import { validEvent } from "./public/practice.mjs";
 import { bankData, bankSummary, mockPage, practicePage, practiceSummary } from "./practice-views.mjs";
 import { mergeRecords, progressFile, progressSnapshot, readProgress } from "../lib/progress.mjs";
-import { layout, indexCourse, reader, dashboard, welcome, statusPlate, ministrip, recordLine, taskStates, targetMinutes, taskOf } from "./views.mjs";
+import { layout, indexCourse, reader, dashboard, welcome, notFound, statusPlate, ministrip, recordLine, taskStates, targetMinutes, taskOf } from "./views.mjs";
 import { createRunner } from "./runner.mjs";
 
 const token = () => randomBytes(32).toString("hex");
@@ -37,9 +37,9 @@ function readBody(req, limit) {
 }
 // Fonts are packages, found wherever npm put them: hoisted into a course's node_modules, or the
 // engine's own in its repo. null when they aren't installed.
-const font = file => {
+const font = (file, family = "atkinson-hyperlegible-") => {
   try {
-    return import.meta.resolve(`@fontsource-variable/atkinson-hyperlegible-${file}`);
+    return import.meta.resolve(`@fontsource-variable/${family}${file}`);
   } catch {
     return null;
   }
@@ -53,6 +53,9 @@ const assets = new Map([
   ["/assets/fonts/next.woff2", ["font/woff2", font("next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2")]],
   ["/assets/fonts/next-italic.woff2", ["font/woff2", font("next/files/atkinson-hyperlegible-next-latin-wght-italic.woff2")]],
   ["/assets/fonts/mono.woff2", ["font/woff2", font("mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2")]],
+  ["/assets/fonts/display.woff2", ["font/woff2", font("besley/files/besley-latin-wght-normal.woff2", "")]],
+  ["/assets/theme.js", ["text/javascript", "./public/theme.js"]],
+  ["/assets/icon.svg", ["image/svg+xml", "./public/icon.svg"]],
 ]);
 const policy = [
   "default-src 'none'",
@@ -217,6 +220,9 @@ export async function startStudy({
       const cookies = (req.headers.cookie ?? "").split(";").map((s) => s.trim());
       const extras = cookies.includes(`${cookie("extras")}=1`);
       const welcomed = cookies.includes(`${cookie("welcome")}=1`);
+      // A page that isn't there, in the app's own frame: the way back is one click away.
+      const missing = async () =>
+        send(404, "text/html", layout("Page not found", notFound(course), { source, csrf, course, view: await progressView(), extras, environment }));
       const showWelcome = (next = "/dashboard") => {
         res.setHeader("set-cookie", `${cookie("welcome")}=1; Path=/; SameSite=Strict; HttpOnly; Max-Age=31536000`);
         return send(200, "text/html", layout("Start here", welcome(course, next), {
@@ -287,7 +293,7 @@ export async function startStudy({
           return text(400, "Invalid page name.");
         }
         const page = catalog.pages.get(path);
-        if (!page) return text(404, "Not in the course catalog.");
+        if (!page) return missing();
         if (!fromWelcome && !welcomed) return showWelcome(url + "?from-start=1");
         const view = await progressView();
         const html = await catalog.render(path);
@@ -336,7 +342,7 @@ export async function startStudy({
         }
         return;
       }
-      return text(404, "Not found.");
+      return req.method === "GET" && !url.startsWith("/assets/") ? missing() : text(404, "Not found.");
     } catch (error) {
       console.error("Study request failed:", error.message);
       if (!res.headersSent)

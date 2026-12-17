@@ -219,35 +219,80 @@ const finder = (course, view) => {
 </dialog>`;
 };
 
+// Line icons on a 20-unit grid, drawn with the same round stroke as the status marks.
+const ICONS = {
+  search: '<circle cx="8.6" cy="8.6" r="5.4"/><path d="m12.7 12.7 4.3 4.3"/>',
+  view: '<path d="M3 6h7M14.5 6H17M3 14h2.5M10 14h7"/><circle cx="12.2" cy="6" r="2.2"/><circle cx="7.8" cy="14" r="2.2"/>',
+  menu: '<rect x="2.5" y="3.5" width="15" height="13" rx="2.2"/><path d="M7.5 3.5v13"/>',
+};
+const icon = (name) => `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
+const choice = (name, legend, options, checked) =>
+  `<fieldset class="seg" data-choice="${name}" hidden><legend>${legend}</legend><div class="seg-row">${options
+    .map(([value, label]) => `<label><input type="radio" name="${name}" value="${value}"${value === checked ? " checked" : ""}><span>${label}</span></label>`)
+    .join("")}</div></fieldset>`;
+
+// Display settings, behind one button: theme, text size, extras and (where a course has one) the environment.
+const viewPanel = (course, extras) => {
+  const toggle = `<button type="button" class="extras-toggle" role="switch" aria-checked="${extras}" data-extras title="Show material beyond the exam objectives"><span class="switch" aria-hidden="true"></span><span class="switch-text">Extras <span class="switch-note">Material beyond the exam</span></span></button>`;
+  const env = course?.app.osSwitch
+    ? `<label class="env-control" data-env-control hidden>Environment <select data-env-choice aria-label="Instructions for environment"><option value="mac">Mac</option><option value="windows">Windows / WSL</option><option value="linux">Linux</option><option value="all">All</option></select><span data-env-status role="status"></span></label>`
+    : "";
+  return `<div class="view-panel" id="view" popover aria-label="Display settings">
+  ${choice("theme", "Theme", [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], "auto")}
+  ${choice("text", "Text size", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]], "medium")}
+  ${toggle}${env}</div>`;
+};
+
+const KEYS = [
+  ["/", "Find a lesson, drill or command"],
+  ["n", "Next page"],
+  ["p", "Previous page"],
+  ["m", "Show or hide the side menu"],
+  ["A–E", "Choose an answer (1–5 also work)"],
+  ["Enter", "Check the answer, then go on"],
+  ["F", "Flag a mock exam question"],
+  ["?", "Show this list"],
+];
+const keysDialog = `<dialog id="keys" class="keys" aria-labelledby="keys-title"><div class="keys-head"><h2 id="keys-title">Keyboard shortcuts</h2><button type="button" class="quiet" data-close>Close</button></div>
+  <dl>${KEYS.map(([k, what]) => `<div><dt><kbd>${k}</kbd></dt><dd>${what}</dd></div>`).join("")}</dl></dialog>`;
+
 export const layout = (
   title,
   body,
   { csrf = "", source = "", page = "", course = null, view = null, here = null, home = false, extras = false, environment = "all", scripts = [] } = {},
 ) => {
-  const toggle = `<button type="button" class="extras-toggle" role="switch" aria-checked="${extras}" data-extras title="Show material beyond the exam objectives"><span class="switch" aria-hidden="true"></span>Extras</button>`;
-  const env = course?.app.osSwitch
-    ? `<label class="env-control" data-env-control hidden>Environment <select data-env-choice aria-label="Instructions for environment"><option value="mac">Mac</option><option value="windows">Windows / WSL</option><option value="linux">Linux</option><option value="all">All</option></select><span data-env-status role="status"></span></label>`
-    : "";
+  const nav = (href, label, current) => `<a href="${escape(href)}"${current ? ' aria-current="page"' : ""}>${escape(label)}</a>`;
   const links = course
-    ? (course.practice ? `<a href="/practice">Practice</a>` : "") + course.navLinks.map(({ path, label, section }) => anchor(path, label, section)).join("")
+    ? nav("/", "Course", home && title !== "Start here") +
+      (course.practice ? nav("/practice", "Practice", page === "practice" || page.startsWith("mock/")) : "") +
+      course.navLinks.map(({ path, label, section }) => nav(read(path) + (section ? "#" + encodeURIComponent(section) : ""), label, path === page)).join("")
     : "";
   const code = course?.exam.code ?? "Course";
   const chrome = course
-    ? `${home ? "" : ministrip(course, view, here)}<nav class="tools" aria-label="Study tools">${env}${toggle}<button type="button" class="secondary rail-toggle" data-rail-toggle hidden aria-pressed="true" aria-controls="side-menu" aria-label="Side menu" title="Show or hide the side menu"><svg class="rail-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><rect class="rail-glyph-fill" x="3.75" y="4.75" width="4.5" height="14.5" rx="1.6"/></svg></button><button type="button" class="find-open" data-find hidden aria-haspopup="dialog" aria-controls="finder">Find <kbd>/</kbd></button><a href="/start">Start here</a>${links}</nav>`
+    ? `<nav class="primary" aria-label="Course pages">${links}</nav>${home ? "" : ministrip(course, view, here)}<div class="tools"><button type="button" class="find-open" data-find hidden aria-haspopup="dialog" aria-controls="finder">${icon("search")}<span class="find-word">Find</span><kbd>/</kbd></button><button type="button" class="icon-btn rail-toggle" data-rail-toggle hidden aria-pressed="true" aria-controls="side-menu" aria-label="Side menu" title="Show or hide the side menu (m)">${icon("menu")}</button><button type="button" class="icon-btn view-open" popovertarget="view" aria-label="Display settings" title="Display settings">${icon("view")}</button></div>`
     : "";
   return `<!doctype html><html lang="en"${extras ? ' class="extras"' : ""}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="study-csrf" content="${escape(csrf)}">
 <meta name="color-scheme" content="light dark">
 <title>${escape(title)} · ${escape(code)} study guide</title>
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<script src="/assets/theme.js"></script>
 <link rel="preload" href="/assets/fonts/next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/study.css">
 <script type="module" src="/assets/study.js"></script>${scripts.map((s) => `<script type="module" src="${escape(s)}"></script>`).join("")}</head><body data-page="${escape(page)}" data-ns="${escape(course?.slug ?? "course")}" data-env-default="${escape(environment)}"${home ? ' class="home"' : ""}>
 <a class="skip" href="#content">Skip to content</a>
 <header class="site"><div class="bar"><a class="brand" href="/"><span class="brand-code">${escape(code)}</span> <span class="brand-name">study guide</span></a>${chrome}</div></header>
-<main id="content">${body}</main>
-<footer class="site-foot"><p>Study companion for independent ${escape(course?.exam.name ?? code)} practice.${source ? ` Drill progress from <strong>${escape(source)}</strong>; lesson read marks stay in this browser.` : ""}</p></footer>
-${course ? finder(course, view) : ""}</body></html>`;
+${course ? viewPanel(course, extras) : ""}<main id="content">${body}</main>
+<footer class="site-foot"><p>Study companion for independent ${escape(course?.exam.name ?? code)} practice.${source ? ` Drill progress from <strong>${escape(source)}</strong>; lesson read marks stay in this browser.` : ""}</p>${course ? `<p class="foot-links"><a href="/start">Start here</a><button type="button" class="linkish" data-keys hidden>Keyboard shortcuts <kbd>?</kbd></button></p>` : ""}</footer>
+${course ? finder(course, view) + keysDialog : ""}</body></html>`;
 };
+
+/** A page that isn't in the course: says so, and offers the two ways back. */
+export const notFound = (course) =>
+  `<div class="page lost"><p class="lost-code" aria-hidden="true">404</p><h1>This page isn't in the course</h1>
+  <p class="lede">No lesson, drill or file has this address. It may have been renamed, or the link was mistyped.</p>
+  <p class="run-row"><a class="button" href="/">Go to the course map</a><button type="button" class="secondary" data-find hidden>Find a page</button></p></div>`;
 
 /** The task a page grades: a drill sheet listed in a module, or a mock's page. */
 export const taskOf = (course, path) => {
