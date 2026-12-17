@@ -18,23 +18,21 @@ import { createRunner } from "./runner.mjs";
 const token = () => randomBytes(32).toString("hex");
 
 // A request body, up to `limit` bytes.
-function readBody(req, limit) {
-  return new Promise((resolveBody, reject) => {
-    const chunks = [];
-    let size = 0;
-    req.on("data", (chunk) => {
-      size += chunk.length;
-      if (size > limit) {
-        reject(Object.assign(new Error("too large"), { code: "too-large" }));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on("end", () => resolveBody(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
+const readBody = (req, limit) => new Promise((resolveBody, reject) => {
+  const chunks = [];
+  let size = 0;
+  req.on("data", (chunk) => {
+    size += chunk.length;
+    if (size > limit) {
+      reject(Object.assign(new Error("too large"), { code: "too-large" }));
+      req.destroy();
+      return;
+    }
+    chunks.push(chunk);
   });
-}
+  req.on("end", () => resolveBody(Buffer.concat(chunks).toString("utf8")));
+  req.on("error", reject);
+});
 // Fonts are packages, found wherever npm put them: hoisted into a course's node_modules, or the
 // engine's own in its repo. null when they aren't installed.
 const font = file => {
@@ -66,14 +64,14 @@ const policy = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-export function detectEnvironment(platform = process.platform, kernel = release(), env = process.env) {
+export const detectEnvironment = (platform = process.platform, kernel = release(), env = process.env) => {
   if (platform === "darwin") return "mac";
   if (platform === "win32") return "windows";
   if (platform === "linux") return env.WSL_DISTRO_NAME || /microsoft/i.test(kernel) ? "windows" : "linux";
   return "all";
-}
+};
 
-export async function startStudy({
+export const startStudy = async ({
   // The course repository: an absolute path to a Git checkout with a course.yaml.
   root,
   port,
@@ -87,7 +85,7 @@ export async function startStudy({
   readOnly = false,
   publicHost,
   bind = "127.0.0.1",
-} = {}) {
+} = {}) => {
   if (typeof root !== "string" || !isAbsolute(root)) throw new TypeError("startStudy needs the course root as an absolute path");
   if (readOnly && !publicHost) throw new Error("A read-only companion needs publicHost");
   const config = await loadCourse(root);
@@ -157,7 +155,7 @@ export async function startStudy({
   let busy = false;
   // Every page shows drill status, so every page reads the record. A failure never
   // falls back to another source: it is shown as unknown, with the reason.
-  async function progressView() {
+  const progressView = async () => {
     // The public copy has no record to read; lessons still work, shown the same way as a failed read.
     if (readOnly)
       return { issue: "This copy only shows the lessons. Your progress is kept on your own machine.", source };
@@ -171,7 +169,7 @@ export async function startStudy({
         source,
       };
     }
-  }
+  };
   const server = http.createServer(async (req, res) => {
     const port = server.address().port;
     const fromWelcome = req.method === "GET" && req.url.startsWith("/read/") && req.url.endsWith("?from-start=1");
@@ -181,13 +179,13 @@ export async function startStudy({
     res.setHeader("x-content-type-options", "nosniff");
     res.setHeader("referrer-policy", "no-referrer");
     res.setHeader("cache-control", "no-store");
-    function send(code, type, body) {
+    const send = (code, type, body) => {
       const font = type.startsWith("font/");
       // Fonts never change while the server runs; caching them avoids a font swap on every page.
       if (font) res.setHeader("cache-control", "private, max-age=86400, immutable");
       res.writeHead(code, { "content-type": font ? type : `${type}; charset=utf-8` });
       res.end(body);
-    }
+    };
     const text = (code, msg) => send(code, "text/plain", msg);
     const json = (code, obj) =>
       send(code, "application/json", JSON.stringify(obj));
@@ -364,7 +362,7 @@ export async function startStudy({
       );
     },
   };
-}
+};
 
 if (
   process.argv[1] &&

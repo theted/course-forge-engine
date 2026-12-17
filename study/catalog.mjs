@@ -24,7 +24,7 @@ const listingPatterns = ['drills/solutions/**', 'drills/fixtures/*/start/**'];
 const diagramPatterns = ['docs/diagrams/*.svg'];
 
 /** A glob as a whole-path RegExp: ** spans directories, * and ? stay within one. */
-export function globRegex(glob) {
+export const globRegex = glob => {
   let re = '';
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
@@ -36,9 +36,9 @@ export function globRegex(glob) {
     else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
   return new RegExp(`^${re}$`, 'u');
-}
+};
 
-function manifestFor(course) {
+const manifestFor = course => {
   const listings = [...listingPatterns, ...(course?.reader?.listings ?? [])].map(globRegex);
   const rules = [
     ...[...markdownPatterns, ...(course?.reader?.include ?? [])].map(g => [globRegex(g), 'markdown']),
@@ -60,49 +60,45 @@ function manifestFor(course) {
   // Files under a listing pattern (solutions, start files): readable when linked, never offered in Find.
   classify.isListing = path => listings.some(re => re.test(path));
   return classify;
-}
+};
 
-function gitEnv() {
+const gitEnv = () => {
   // A caller (e.g. a Git hook) may export its own index or object store.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
   env.GIT_ALLOW_PROTOCOL = '';
   env.GIT_NO_LAZY_FETCH = '1';
   env.GIT_TERMINAL_PROMPT = '0';
   return env;
-}
+};
 
 /**
  * The Git checkout holding the course: its own, or one it sits inside (the engine's demo course
  * is a folder of the engine repo). Null when there is none. Commands then run from the course
  * folder, so ls-files sees only the course's files, with paths relative to it.
  */
-export function gitCheckout(root) {
-  return new Promise(resolve => {
-    execFile('git', ['-c', 'core.fsmonitor=false', 'rev-parse', '--path-format=absolute', '--git-dir', '--show-toplevel'],
-      { cwd: root, env: gitEnv(), encoding: 'utf8' }, (err, output) => {
-        const [gitDir, top] = err ? [] : output.trim().split('\n');
-        resolve(gitDir && top ? { gitDir, top } : null);
-      });
-  });
-}
-
-function git(checkout, root, args, stdin = '') {
-  return new Promise((resolve, reject) => {
-    const child = execFile('git', [
-      '--no-optional-locks', '--no-replace-objects', '--literal-pathspecs',
-      `--git-dir=${checkout.gitDir}`, `--work-tree=${checkout.top}`, '-c', 'core.fsmonitor=false', ...args,
-    ], { cwd: root, env: gitEnv(), encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 }, (err, output) => {
-      if (err) reject(new Error('Cannot read the course Git index at the supplied root', { cause: err }));
-      else resolve(output);
+export const gitCheckout = root => new Promise(resolve => {
+  execFile('git', ['-c', 'core.fsmonitor=false', 'rev-parse', '--path-format=absolute', '--git-dir', '--show-toplevel'],
+    { cwd: root, env: gitEnv(), encoding: 'utf8' }, (err, output) => {
+      const [gitDir, top] = err ? [] : output.trim().split('\n');
+      resolve(gitDir && top ? { gitDir, top } : null);
     });
-    // git may exit before reading stdin (ls-files never does); its exit status is what counts.
-    child.stdin.on('error', err => { if (err.code !== 'EPIPE') reject(err); });
-    if (stdin) child.stdin.end(stdin);
-    else child.stdin.end();
-  });
-}
+});
 
-async function courseSources(root, kindOf) {
+const git = (checkout, root, args, stdin = '') => new Promise((resolve, reject) => {
+  const child = execFile('git', [
+    '--no-optional-locks', '--no-replace-objects', '--literal-pathspecs',
+    `--git-dir=${checkout.gitDir}`, `--work-tree=${checkout.top}`, '-c', 'core.fsmonitor=false', ...args,
+  ], { cwd: root, env: gitEnv(), encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 }, (err, output) => {
+    if (err) reject(new Error('Cannot read the course Git index at the supplied root', { cause: err }));
+    else resolve(output);
+  });
+  // git may exit before reading stdin (ls-files never does); its exit status is what counts.
+  child.stdin.on('error', err => { if (err.code !== 'EPIPE') reject(err); });
+  if (stdin) child.stdin.end(stdin);
+  else child.stdin.end();
+});
+
+const courseSources = async (root, kindOf) => {
   // Read regular stage-zero *blobs*, never files reached by working-tree
   // paths. Local edits, symlinks, Git filters and untracked notes stay private.
   const checkout = await gitCheckout(root);
@@ -128,7 +124,7 @@ async function courseSources(root, kindOf) {
     offset = end + 1;
   }
   return sources;
-}
+};
 
 hljs.registerLanguage('bash', bash); // The Dockerfile grammar delegates shell instructions too.
 hljs.registerLanguage('dockerfile', dockerfile);
@@ -149,7 +145,7 @@ const fenceLanguages = new Map([
   ['typescript', 'typescript'], ['ts', 'typescript'], ['python', 'python'], ['py', 'python'],
   ['markdown', 'markdown'], ['md', 'markdown'],
 ]);
-function listingLanguage(name) {
+const listingLanguage = name => {
   if (/^(?:Containerfile|Dockerfile)(?:\.|$)/i.test(name)) return 'dockerfile';
   if (/\.sh$/.test(name)) return 'bash';
   if (/\.ya?ml$/.test(name)) return 'yaml';
@@ -159,7 +155,7 @@ function listingLanguage(name) {
   if (/\.json$/.test(name)) return 'json';
   if (/\.(?:container|volume|network|pod|kube|image|build)$/.test(name)) return 'ini';
   return null;
-}
+};
 const highlight = (source, language) => hljs.highlight(source, { language }).value;
 const md = new MarkdownIt({
   html: true,
@@ -194,7 +190,7 @@ const extraEnd = /<!--\s*\/extra\s*-->/g;
 const isMarker = (node, cls) => node?.type === 'tag' && node.name === 'hr' && node.attribs.class === cls;
 const headingLevel = node => (node?.type === 'tag' && /^h([1-6])$/.exec(node.name)?.[1]) || null;
 
-function wrapExtras(path, tree) {
+const wrapExtras = (path, tree) => {
   const stray = dom.findAll(n => isMarker(n, 'x-extra') || isMarker(n, 'x-extra-end'), tree.children)
     .find(n => n.parent !== tree);
   if (stray) throw new Error(`${path}: an extra marker must be on its own line between blocks, not inside one`);
@@ -226,10 +222,10 @@ function wrapExtras(path, tree) {
     dom.replaceElement(marker, section);
     if (isMarker(nodes[i + 1], 'x-extra-end')) dom.removeElement(nodes[i + 1]);
   }
-}
+};
 
 // Environment markers precede a block or heading; inline markers label a table row or list item.
-function markEnvironments(path, tree) {
+const markEnvironments = (path, tree) => {
   const environments = new Set(['mac', 'windows', 'linux']);
   const markers = dom.findAll(n => n.type === 'tag' && n.name === 'hr' && n.attribs?.class?.startsWith('x-env-'), tree.children);
   for (const marker of markers) {
@@ -262,10 +258,10 @@ function markEnvironments(path, tree) {
     item.attribs['data-env'] = env;
     dom.removeElement(marker);
   }
-}
+};
 
 // Code in a narrow table cell may wrap after a path or option separator, never mid-word.
-function softBreaks(tree) {
+const softBreaks = tree => {
   const cells = dom.findAll(n => (n.name === 'code') && /^t[dh]$/.test(n.parent?.name ?? ''), tree.children);
   for (const code of cells)
     for (const text of code.children.filter(n => n.type === 'text')) {
@@ -277,9 +273,9 @@ function softBreaks(tree) {
       }
       dom.removeElement(text);
     }
-}
+};
 
-function parsePage(path, source) {
+const parsePage = (path, source) => {
   const html = md.render(source)
     .replace(extraMarker, '<hr class="x-extra">').replace(extraEnd, '<hr class="x-extra-end">')
     .replace(/<!--\s*env:([a-z]+)\s*-->/g, '<hr class="x-env-$1">')
@@ -301,9 +297,9 @@ function parsePage(path, source) {
     heading.attribs = { id, ...heading.attribs };
   }
   return { tree, headings, ids, title: title ? dom.textContent(title).trim() : path };
-}
+};
 
-function resolveLink(href, from, pages, documents) {
+const resolveLink = (href, from, pages, documents) => {
   if (!href || /[\u0000-\u001f\u007f\\]/u.test(href)) return;
   if (/^https?:\/\//i.test(href)) {
     const url = URL.parse(href);
@@ -329,10 +325,10 @@ function resolveLink(href, from, pages, documents) {
   target = readme || target;
   if (!pages.has(target) || (fragment && !documents.get(target)?.ids.has(fragment))) return;
   return { href: fragment ? fragmentUrl(target, fragment) : readUrl(target) };
-}
+};
 
 // An image is a diagram in the manifest, next to the page that shows it. Anything else is unavailable.
-function resolveImage(src, from, images) {
+const resolveImage = (src, from, images) => {
   if (!src || /[\u0000-\u001f\u007f\\]/u.test(src)) return;
   let relative;
   try {
@@ -343,10 +339,10 @@ function resolveImage(src, from, images) {
   if (/^\/|[:?#]/u.test(relative)) return;
   const target = posix.join(posix.dirname(from), relative);
   return images.has(target) ? target : undefined;
-}
+};
 const imageUrl = path => '/image/' + path.split('/').map(encodeURIComponent).join('/');
 
-function renderDocument(path, doc, pages, documents, images) {
+const renderDocument = (path, doc, pages, documents, images) => {
   for (const image of dom.getElementsByTagName('img', doc.tree.children)) {
     const target = resolveImage(image.attribs.src, path, images);
     if (target) image.attribs = { src: imageUrl(target), alt: image.attribs.alt ?? '' };
@@ -373,14 +369,14 @@ function renderDocument(path, doc, pages, documents, images) {
     dom.appendChild(heading, link);
   }
   return dom.getInnerHTML(doc.tree, { encodeEntities: 'utf8' });
-}
+};
 
 /**
  * Snapshot the course's tracked files: a Git checkout, or a folder inside one. render() takes an
  * exact pages key, not a URL.
  * `course` (from course.yaml) adds its reader.include and reader.listings patterns.
  */
-export async function createCatalog(root, course = null) {
+export const createCatalog = async (root, course = null) => {
   if (typeof root !== 'string' || !isAbsolute(root)) throw new TypeError('Expected an absolute repository root');
   const pages = new Map();
   const documents = new Map();
@@ -478,4 +474,4 @@ export async function createCatalog(root, course = null) {
       return resolveLink(href, from, pages, documents)?.href ?? null;
     },
   };
-}
+};

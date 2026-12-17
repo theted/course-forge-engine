@@ -15,13 +15,13 @@ const LIMITS = { check: 10 * 60_000, setup: 10 * 60_000, mark: 30_000, unmark: 3
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
 const exists = (path) => access(path).then(() => true, () => false);
 
-function defaultSpawn(args, options) {
+const defaultSpawn = (args, options) => {
   // Its own process group, so stopping a check also stops whatever the checker started.
   return spawn(process.execPath, [CLI, ...args], { ...options, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
-}
+};
 
 /** The harness's Result line decides the outcome, as it does for the CLI's progress record. */
-export function outcome(action, code, lines) {
+export const outcome = (action, code, lines) => {
   if (action !== "check") return code === 0 ? "done" : "error";
   const m = /Result: (\d+) passed, (\d+) failed, (\d+) skipped/.exec(lines.join("\n"));
   if (!m) return "error";
@@ -29,9 +29,9 @@ export function outcome(action, code, lines) {
   if (fail > 0) return "fail";
   if (pass === 0) return "skip";
   return skip > 0 ? "partial" : "pass";
-}
+};
 
-export async function createRunner({ course, progressFile, spawnCli = defaultSpawn }) {
+export const createRunner = async ({ course, progressFile, spawnCli = defaultSpawn }) => {
   const ids = new Set(allTasks(course).map((t) => t.id));
   const checks = new Set();
   const setups = new Set();
@@ -45,13 +45,13 @@ export async function createRunner({ course, progressFile, spawnCli = defaultSpa
     if ((await exists(join(fixtures, "start"))) || (await exists(join(fixtures, "setup.sh")))) setups.add(id);
   }
 
-  function command(action, id) {
+  const command = (action, id) => {
     if (!ids.has(id)) return null;
     if (action === "check") return checks.has(id) ? ["check", id] : null;
     if (action === "setup") return setups.has(id) ? ["setup", id] : null;
     if (action === "mark" || action === "unmark") return ["progress", action, id];
     return null;
-  }
+  };
 
   return {
     can: (action, id) => command(action, id) !== null,
@@ -106,4 +106,4 @@ export async function createRunner({ course, progressFile, spawnCli = defaultSpa
       return { done, stop };
     },
   };
-}
+};

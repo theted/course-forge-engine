@@ -7,11 +7,10 @@ const scopes = new Set(['exam', 'extra']);
 const fields = new Set(['Scope', 'Keywords', 'Man', 'Help', 'Remember', 'Gotcha']);
 
 // The same heading-to-id rule as catalog.mjs, so each entry links to its own anchor on the page.
-export function headingId(text) {
-  return text.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\w -]/gu, '').replaceAll(' ', '-') || 'section';
-}
+export const headingId = text =>
+  text.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\w -]/gu, '').replaceAll(' ', '-') || 'section';
 
-export function parseCommandIndex(path, source) {
+export const parseCommandIndex = (path, source) => {
   const entries = [];
   const titles = new Set();
   let entry = null;
@@ -91,19 +90,17 @@ export function parseCommandIndex(path, source) {
     e.show = shell.lines.map(l => l.trim()).find(l => l && !l.startsWith('#')) ?? '';
   }
   return entries;
-}
+};
 
 // Plain data for the browser: what the search matches and what a result shows.
-export function searchRecords(entries) {
-  return entries.map(e => ({
-    t: e.title,
-    k: e.keywords,
-    c: e.commands.join(' '),
-    s: e.show,
-    m: [...e.man, e.help].filter(Boolean).join(', '),
-    r: e.remember,
-    g: e.gotcha,
-    x: e.scope === 'extra',
-    a: e.anchor,
-  }));
-}
+export const searchRecords = entries => entries.map(e => ({
+  t: e.title,
+  k: e.keywords,
+  c: e.commands.join(' '),
+  s: e.show,
+  m: [...e.man, e.help].filter(Boolean).join(', '),
+  r: e.remember,
+  g: e.gotcha,
+  x: e.scope === 'extra',
+  a: e.anchor,
+}));

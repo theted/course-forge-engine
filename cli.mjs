@@ -41,30 +41,30 @@ const exists = path => access(path).then(() => true, () => false);
 // `bin/course progress | head` closes the pipe early: that's not an error.
 for (const stream of [process.stdout, process.stderr]) stream.on('error', e => { if (e.code === 'EPIPE') process.exit(0); throw e; });
 
-async function findRoot(from = process.cwd()) {
+const findRoot = async (from = process.cwd()) => {
   if (process.env.COURSE_ROOT) return resolve(process.env.COURSE_ROOT);
   for (let dir = resolve(from); ; dir = dirname(dir)) {
     if (await exists(join(dir, 'course.yaml'))) return dir;
     if (dirname(dir) === dir) throw new CourseError('No course.yaml here or above: run this inside a course repository');
   }
-}
+};
 
-function normaliseId(course, raw) {
+const normaliseId = (course, raw) => {
   if (MOCK_ID.test(raw)) return raw;
   if (/^\d{1,2}$/.test(raw)) return raw.padStart(2, '0');
   throw new CourseError(`not a drill or mock id: ${raw}`);
-}
+};
 
 const MARK = { pass: '[x]', partial: '[~]' };
 
-async function snapshot(course) {
+const snapshot = async course => {
   const file = progressFile(course);
   return { file, snap: progressSnapshot(course, mergeRecords(course, await readProgress(file))) };
-}
+};
 
 const taskTitle = (course, id) => (MOCK_ID.test(id) ? course.mocks.find(m => m.id === id)?.title : course.drills.get(id)?.title) ?? id;
 
-async function nextStep(course, snap) {
+const nextStep = async (course, snap) => {
   const id = snap.next;
   if (!id) {
     if (!snap.total) {
@@ -95,9 +95,9 @@ async function nextStep(course, snap) {
   if (await exists(join(course.root, 'drills/fixtures', id))) console.log(`  Setup:       bin/course setup ${id}`);
   if (d.kind !== 'host' || (await exists(join(course.root, 'drills/fixtures', id, 'start')))) console.log(`  Work in:     work/${id}/`);
   console.log(`  Check:       bin/course check ${id}`);
-}
+};
 
-async function progressCommand(course, [sub = 'status', arg]) {
+const progressCommand = async (course, [sub = 'status', arg]) => {
   const { file, snap } = await snapshot(course);
   if (sub === 'raw') {
     process.stdout.write(await readProgress(file));
@@ -149,9 +149,9 @@ async function progressCommand(course, [sub = 'status', arg]) {
   console.log('');
   await nextStep(course, snap);
   return 0;
-}
+};
 
-async function check(course, args) {
+const check = async (course, args) => {
   const ids = args[0] === 'all'
     ? [...allTasks(course).map(t => t.id).filter(id => DRILL_ID.test(id) && course.drills.has(id))]
     : args.map(a => normaliseId(course, a));
@@ -166,9 +166,9 @@ async function check(course, args) {
   }
   if (ids.length === 1) console.log('(your progress: bin/course progress)');
   return worst;
-}
+};
 
-async function setup(course, [raw, ...flags]) {
+const setup = async (course, [raw, ...flags]) => {
   if (!raw) throw new CourseError('usage: bin/course setup ID [--force]');
   const id = normaliseId(course, raw);
   if (!course.drills.has(id)) throw new CourseError(`no drill ${id}`);
@@ -191,9 +191,9 @@ async function setup(course, [raw, ...flags]) {
   }
   console.log(`Now do the task in ${course.drills.get(id).sheet}, then: bin/course check ${id}`);
   return 0;
-}
+};
 
-async function resetAll(course, flags) {
+const resetAll = async (course, flags) => {
   const script = join(course.root, 'drills/fixtures/reset.sh');
   const has = await exists(script);
   if (!flags.includes('--yes')) {
@@ -213,9 +213,9 @@ async function resetAll(course, flags) {
   await rm(join(course.root, 'work'), { recursive: true, force: true });
   console.log('Deleted work/.');
   return code;
-}
+};
 
-async function reset(course, [raw, ...flags]) {
+const reset = async (course, [raw, ...flags]) => {
   if (!raw) throw new CourseError('usage: bin/course reset ID --yes | all --yes');
   if (raw === 'all') return resetAll(course, flags);
   const id = normaliseId(course, raw);
@@ -227,9 +227,9 @@ async function reset(course, [raw, ...flags]) {
   await rm(workDir(course.root, id), { recursive: true, force: true });
   console.log(`Deleted work/${id}/. Start again with: bin/course setup ${id}`);
   return 0;
-}
+};
 
-async function selftestCommand(course, args) {
+const selftestCommand = async (course, args) => {
   const flags = new Set(args.filter(a => a.startsWith('--')));
   const ids = args.filter(a => !a.startsWith('--')).map(a => normaliseId(course, a));
   const results = await selftest(course, ids.length ? ids : undefined, {
@@ -245,9 +245,9 @@ async function selftestCommand(course, args) {
   console.log(`Selftest: ${results.length - failed.length - skipped.length} drills verified, ${failed.length} failed, ${skipped.length} skipped`);
   for (const r of failed) console.log(`  drill ${r.id}: ${r.notes.join('; ')}`);
   return failed.length ? 1 : 0;
-}
+};
 
-async function auditCommand(course) {
+const auditCommand = async course => {
   let catalog = null;
   const { createCatalog, gitCheckout } = await import('./study/catalog.mjs');
   if (await gitCheckout(course.root)) catalog = await createCatalog(course.root, course);
@@ -263,9 +263,9 @@ async function auditCommand(course) {
   for (const e of errors) console.log(`error: ${e}`);
   console.log(errors.length ? `\nAudit failed: ${errors.length} error${errors.length === 1 ? '' : 's'}.` : `\nAudit passed${warnings.length ? ` with ${warnings.length} warning${warnings.length === 1 ? '' : 's'}` : ''}: ${plural(course.drills.size, 'drill')}, ${plural(matrix.length, 'task statement')} covered.`);
   return errors.length ? 1 : 0;
-}
+};
 
-async function study(course, args) {
+const study = async (course, args) => {
   const { startStudy } = await import('./study/server.mjs');
   const opt = name => {
     const i = args.indexOf(name);
@@ -285,9 +285,9 @@ async function study(course, args) {
   });
   await app.close();
   return 0;
-}
+};
 
-async function main(argv) {
+const main = async argv => {
   const [cmd, ...args] = argv;
   if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') {
     console.log(HELP);
@@ -309,7 +309,7 @@ async function main(argv) {
       console.error(`unknown command: ${cmd}\n\n${HELP}`);
       return 2;
   }
-}
+};
 
 main(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {
   if (e instanceof CourseError || e instanceof SyntaxError) {
