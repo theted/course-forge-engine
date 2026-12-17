@@ -523,8 +523,8 @@ export const targetMinutes = (html, meta = {}) => {
   return m ? Number(m[1]) : null;
 };
 
-const runRow = (course, id, st, opts, { again = st === "pass", extra = "" } = {}) => {
-  const buttons = [];
+const runRow = (course, id, st, opts, { again = st === "pass", before = "", extra = "" } = {}) => {
+  const buttons = before ? [before] : [];
   if (opts.setup && st !== "pass") buttons.push(runButton("setup", id, `Set up ${taskWord(course, id)}`, false));
   if (opts.check) buttons.push(runButton("check", id, again ? "Check again" : `Check ${taskWord(course, id)}`, !again));
   if (extra) buttons.push(extra);
@@ -567,9 +567,10 @@ export const statusPlate = (course, view, id, { can = () => false, minutes = nul
     text = whenDone;
   }
   const after = view.snap?.next;
+  // After a pass the main action is the next task; checking again steps back to an outline.
   const onward =
     st === "pass" && after && after !== id
-      ? `<p class="plate-onward"><a href="${escape(taskHref(course, after))}">Continue with ${escape(isMock(after) ? lowerFirst(taskName(course, after)) : `drill ${after}: ${taskName(course, after)}`)}</a></p>`
+      ? `<a class="button plate-onward" href="${escape(taskHref(course, after))}">Continue with ${escape(isMock(after) ? lowerFirst(taskName(course, after)) : `drill ${after}: ${taskName(course, after)}`)}</a>`
       : "";
   const elsewhere =
     opts.record && (st === "none" || st === "partial")
@@ -578,9 +579,14 @@ export const statusPlate = (course, view, id, { can = () => false, minutes = nul
   return `<section class="plate ${st}${next ? " next" : ""}" id="plate" data-plate="${escape(id)}" aria-labelledby="plate-title"><span class="plate-mark">${mark(st + (next ? " next" : ""))}</span>
     <div class="plate-body"><h2 id="plate-title" class="plate-title">${title}</h2><p class="plate-text">${text}</p>
     ${twin ? `<p class="plate-note">Optional twin: it doesn't count toward the ${view.snap?.total ?? "core"} core tasks or change your next step.</p>` : ""}${
-      st === "unknown" ? "" : runRow(course, id, st, opts, { extra: questionsMock(course, id) ? takeMock(course, id) : timerButton(course, id, minutes) })
-    }${elsewhere}${onward}</div>${st === "pass" ? '<span class="stamp" aria-hidden="true">Passed</span>' : ""}</section>`;
+      st === "unknown" ? "" : runRow(course, id, st, opts, { before: onward, extra: questionsMock(course, id) ? takeMock(course, id) : timerButton(course, id, minutes) })
+    }${elsewhere}</div>${st === "pass" ? '<span class="stamp" aria-hidden="true">Passed</span>' : ""}</section>`;
 };
+
+/** One output panel a page; the client moves it next to whichever button ran. */
+export const runConsole = `<section class="console" id="console" hidden aria-labelledby="console-title">
+    <div class="console-head"><h2 id="console-title" class="console-title">Output</h2><span class="console-state" id="console-state"></span><span class="console-tally" id="console-tally"></span><button type="button" class="quiet" data-console-fails hidden aria-pressed="false">Failures only</button><button type="button" class="quiet" data-console-close>Hide</button></div>
+    <pre class="log" id="log" tabindex="0"></pre><p class="console-verdict" id="verdict" role="status"></p></section>`;
 
 /** The drill's record, with a way to remove it, under "Check your work". */
 export const recordLine = (view, id, { can = () => false } = {}) => {
@@ -655,12 +661,7 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
   const readChip = lesson
     ? `<p class="read-chip" data-read-chip="${escape(lessonPath)}" hidden>${mark("round read")}You marked this lesson as read</p>`
     : "";
-  // One output panel per drill page; the client moves it next to whichever button ran.
-  const console_ = id && (opts.check || opts.record)
-    ? `<section class="console" id="console" hidden aria-labelledby="console-title">
-    <div class="console-head"><h2 id="console-title" class="console-title">Output</h2><span class="console-state" id="console-state"></span><button type="button" class="quiet" data-console-close>Hide</button></div>
-    <pre class="log" id="log" tabindex="0"></pre><p class="console-verdict" id="verdict" role="status"></p></section>`
-    : "";
+  const console_ = id && (opts.check || opts.record) ? runConsole : "";
   const facts = id ? drillFacts(course, id, page.meta, minutes) : "";
   const meta = readTime || extraNote || facts ? `<div class="page-meta">${facts}${readTime}${extraNote}</div>` : "";
   const head = `<div class="page-head">${crumb}${h1}${meta}${extraPage}${id ? statusPlate(course, view, id, { can, minutes }) + console_ : readChip}</div>`;

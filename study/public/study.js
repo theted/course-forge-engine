@@ -348,13 +348,38 @@ const runs = () => {
   if (!panel) return;
   const log = byId("log"),
     verdict = byId("verdict"),
-    badge = byId("console-state");
+    badge = byId("console-state"),
+    tally = byId("console-tally"),
+    onlyFails = panel.querySelector("[data-console-fails]");
   const csrf = document.querySelector("meta[name=study-csrf]").content;
-  let running = false;
+  let running = false,
+    elapsed = 0;
+  const counts = { pass: 0, fail: 0, skip: 0 };
   panel.querySelector("[data-console-close]").addEventListener("click", () => (panel.hidden = true));
+  // A long output with a few failures: fold the passed and skipped checks away.
+  onlyFails.addEventListener("click", () => {
+    const on = log.classList.toggle("only-fails");
+    onlyFails.setAttribute("aria-pressed", String(on));
+  });
 
-  const setBusy = (busy) => {
+  const setBusy = (busy, button) => {
     for (const b of all("[data-run]")) b.disabled = busy;
+    if (busy) button.setAttribute("aria-busy", "true");
+    else for (const b of all("[data-run][aria-busy]")) b.removeAttribute("aria-busy");
+  };
+  // The count so far, each with its own shape (see .tally in the CSS): a tick, a cross, a dash.
+  const paintTally = () => {
+    tally.replaceChildren(
+      ...["pass", "fail", "skip"]
+        .filter((k) => counts[k])
+        .map((k) => {
+          const item = document.createElement("span");
+          item.className = `tally ${k}`;
+          item.textContent = `${counts[k]} ${{ pass: "passed", fail: "failed", skip: "skipped" }[k]}`;
+          return item;
+        }),
+    );
+    onlyFails.hidden = !(counts.fail && counts.pass + counts.skip);
   };
   const addLine = (line) => {
     const follow = log.scrollTop + log.clientHeight >= log.scrollHeight - 24;
@@ -363,6 +388,10 @@ const runs = () => {
     if (kind) span.className = "l-" + kind.toLowerCase();
     span.textContent = line + "\n";
     log.append(span);
+    if (kind && kind !== "RESULT") {
+      counts[kind.toLowerCase()]++;
+      paintTally();
+    }
     if (follow) log.scrollTop = log.scrollHeight;
   };
   const stream = async (response) => {
@@ -406,12 +435,23 @@ const runs = () => {
     if (button.dataset.confirm && !confirmed(button)) return;
     const { run: action, id } = button.dataset;
     running = true;
-    setBusy(true);
+    setBusy(true, button);
     (button.closest(".plate") ?? button.closest("#record-line") ?? button.closest(".run-row") ?? button).after(panel);
     panel.hidden = false;
     panel.dataset.state = "running";
-    badge.textContent = RUNNING[action];
+    // Says what is running and for how long: a check that calls a model can take a minute.
+    const started = Date.now();
+    const sayRunning = () => {
+      const seconds = Math.floor((Date.now() - started) / 1000);
+      badge.textContent = seconds >= 3 ? `${RUNNING[action]} ${seconds} s` : RUNNING[action];
+    };
+    sayRunning();
+    elapsed = setInterval(sayRunning, 1000);
     log.textContent = "";
+    log.classList.remove("only-fails");
+    onlyFails.setAttribute("aria-pressed", "false");
+    counts.pass = counts.fail = counts.skip = 0;
+    paintTally();
     verdict.textContent = "";
     panel.scrollIntoView({ block: "nearest", behavior: motion() ? "smooth" : "auto" });
     try {
@@ -431,10 +471,12 @@ const runs = () => {
       if (result.error) throw new Error(result.error);
       finish(action, id, result);
     } catch (err) {
+      clearInterval(elapsed);
       panel.dataset.state = "error";
       badge.textContent = RESULT.error;
       verdict.textContent = err.message;
     } finally {
+      clearInterval(elapsed);
       running = false;
       setBusy(false);
     }
@@ -442,6 +484,7 @@ const runs = () => {
 
   const finish = (action, id, result) => {
     const { status } = result;
+    clearInterval(elapsed);
     panel.dataset.state = status;
     badge.textContent = RESULT[status] ?? status;
     const what = taskTitle(id);
@@ -501,7 +544,7 @@ const repaint = (states) => {
   }
 };
 
-// PASSED! The stamp lands on the plate, then the course's own slots burst out of it.
+// A pass: the stamp lands on the plate, and a handful of the course's own slots scatter from it.
 const celebrate = (burst) => {
   const plate = byId("plate");
   if (!plate) return;
@@ -513,8 +556,8 @@ const celebrate = (burst) => {
   layer.className = "burst";
   layer.setAttribute("aria-hidden", "true");
   document.body.append(layer);
-  const tones = ["pass", "pass", "pass", "partial", "accent", "ink"];
-  for (let i = 0; i < 42; i++) {
+  const tones = ["pass", "pass", "pass", "accent", "accent", "ink"];
+  for (let i = 0; i < 30; i++) {
     const bit = document.createElement("span");
     bit.className = `bit ${tones[i % tones.length]}${i % 3 ? "" : " tall"}`;
     bit.style.left = `${origin.left + origin.width / 2}px`;

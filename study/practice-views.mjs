@@ -2,7 +2,7 @@
 // dashboard's practice summary. The server renders each question's text once, sanitised like a lesson,
 // and hands the browser a JSON block; /assets/practice.js runs the session there, so practice also
 // works on the read-only public copy and on a phone.
-import { escape } from "./views.mjs";
+import { escape, runConsole } from "./views.mjs";
 
 /** JSON inside <script type="application/json">: never executed, and `<` can't close the tag. */
 const jsonScript = (id, data) =>
@@ -104,9 +104,7 @@ export const mockPage = (course, config, mock, form, data, { readOnly = false, p
     </section>
     <section class="mock-report" data-mock-report hidden tabindex="-1" aria-labelledby="report-title"></section>
   </div>
-  ${readOnly ? "" : `<section class="console" id="console" hidden aria-labelledby="console-title">
-    <div class="console-head"><h2 id="console-title" class="console-title">Output</h2><span class="console-state" id="console-state"></span><button type="button" class="quiet" data-console-close>Hide</button></div>
-    <pre class="log" id="log" tabindex="0"></pre><p class="console-verdict" id="verdict" role="status"></p></section>`}
+  ${readOnly ? "" : runConsole}
   ${noscript}
   ${jsonScript("bank", data)}
 </div>`;

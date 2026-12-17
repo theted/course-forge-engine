@@ -499,12 +499,24 @@ button[aria-busy="true"] {
   font-size: 0.93rem;
   color: var(--ink-2);
 }
+/* The course's pages. A course with many of them scrolls this row sideways rather than push the
+   progress line out; the fade on the right says there is more. */
 .primary {
   display: flex;
   align-self: stretch;
   gap: 0.2rem;
+  flex: 0 1 auto;
   min-width: 0;
+  padding-right: 1.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
   font-size: 0.95rem;
+}
+.brand,
+.ministrip,
+.tools {
+  flex: none;
 }
 .primary a {
   position: relative;
@@ -526,7 +538,7 @@ button[aria-busy="true"] {
 .primary a[aria-current="page"]::after {
   content: "";
   position: absolute;
-  inset: auto 0.6rem -1px;
+  inset: auto 0.6rem 0;
   height: 3px;
   border-radius: 3px 3px 0 0;
   background: var(--accent);
@@ -844,6 +856,17 @@ button[aria-busy="true"] {
 }
 
 /* ---------- Narrow header ---------- */
+/* Beside the progress line, the course code alone names the app. */
+@media (max-width: 96rem) {
+  .bar:has(.ministrip) .brand-name {
+    display: none;
+  }
+}
+@media (max-width: 74rem) {
+  .mexam {
+    display: none;
+  }
+}
 @media (max-width: 62rem) {
   .mexam {
     display: none;
@@ -864,8 +887,9 @@ button[aria-busy="true"] {
     order: 9;
     flex: 0 0 calc(100% + 2 * var(--gutter));
     margin: 0.4rem calc(-1 * var(--gutter)) 0;
-    padding: 0 calc(var(--gutter) - 0.6rem);
+    padding: 0 2rem 0 calc(var(--gutter) - 0.6rem);
     height: 2.5rem;
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
     border-top: 1px solid var(--rule);
     overflow-x: auto;
     scrollbar-width: none;
@@ -1802,7 +1826,7 @@ li.plain {
     opacity: 1;
   }
 }
-:is(p, li, td, th, dd, summary, .stem, .option-text, .why) code {
+:where(p, li, td, th, dd, summary, .stem, .option-text, .why) code {
   font-size: 0.86em;
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   padding: 0.08em 0.32em;
@@ -2418,6 +2442,483 @@ html:not(.extras) .extra-toc {
 }
 
 
+/* ---------- Drill: the status plate ---------- */
+/* The answer to "have I done this?", right under the title, with what to do next. Its left edge
+   carries the status as a shape: solid = passed, hatched = partial, accent = up next. */
+.plate {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+  margin: 1.4rem 0 0.4rem;
+  padding: 1.05rem 1.25rem 1.2rem 1.6rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  background: var(--surface);
+  overflow: hidden;
+}
+.plate::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.45rem;
+  background: var(--rule-strong);
+}
+.plate.pass::before {
+  background: var(--pass);
+}
+.plate.partial::before {
+  background: repeating-linear-gradient(-45deg, var(--pass) 0 4px, transparent 4px 8px);
+}
+.plate.next::before {
+  background: var(--accent);
+}
+.plate.unknown::before {
+  background: repeating-linear-gradient(to bottom, var(--rule-strong) 0 6px, transparent 6px 11px);
+}
+.plate.pass {
+  border-color: color-mix(in srgb, var(--pass) 45%, var(--rule));
+}
+.plate.next {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--rule));
+}
+.plate-mark .mark {
+  font-size: 1.9rem;
+  border-width: 2px;
+  border-radius: 5px;
+  vertical-align: top;
+}
+.plate-title {
+  margin: 0.05rem 0 0.2rem;
+  font-size: 1.3rem;
+}
+.plate.pass .plate-title {
+  color: var(--pass);
+}
+.plate-text,
+.plate-note {
+  margin: 0;
+  max-width: 62ch;
+}
+.plate-note {
+  margin-top: 0.45rem;
+  font-size: 0.92rem;
+  color: var(--ink-2);
+}
+.plate-elsewhere {
+  margin: 0.8rem 0 0;
+  font-size: 0.92rem;
+  color: var(--ink-2);
+}
+.plate code {
+  font-size: 0.88em;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  padding: 0.06em 0.3em;
+  border-radius: var(--r-s);
+}
+/* Room for the stamp, so it never sits on the text. */
+.plate.pass .plate-text {
+  padding-right: 7.5rem;
+}
+/* The inspection stamp on a passed drill. */
+.stamp {
+  position: absolute;
+  top: 0.95rem;
+  right: 1.1rem;
+  rotate: -7deg;
+  padding: 0.3rem 0.6rem 0.26rem;
+  border: 3px double var(--pass);
+  border-radius: 5px;
+  font: 800 0.95rem/1 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pass);
+  pointer-events: none;
+}
+/* The timer button: a ring that becomes a square while the timer runs. */
+.timer-start::before {
+  content: "";
+  width: 0.7em;
+  height: 0.7em;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+.timer-start[aria-pressed="true"]::before {
+  border-radius: 2px;
+  background: currentColor;
+}
+/* A button whose script is running. */
+button[aria-busy="true"]::before {
+  content: "";
+  width: 0.85em;
+  height: 0.85em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* The moment a check passes: the stamp lands, the plate takes the knock, bits scatter. */
+.plate.just-passed {
+  animation:
+    thud 0.38s ease-out 0.3s,
+    pass-ring 1s ease-out 0.3s;
+}
+.plate.just-passed .stamp {
+  animation: slam 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+@keyframes slam {
+  0% {
+    opacity: 0;
+    scale: 3.2;
+    rotate: -24deg;
+  }
+  55% {
+    opacity: 1;
+    scale: 0.92;
+    rotate: -6deg;
+  }
+  78% {
+    scale: 1.05;
+  }
+  100% {
+    scale: 1;
+    rotate: -7deg;
+  }
+}
+@keyframes thud {
+  25% {
+    translate: 0 4px;
+  }
+  55% {
+    translate: 0 -1px;
+  }
+}
+@keyframes pass-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pass) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 1.2rem transparent;
+  }
+}
+.mcell.just {
+  animation: pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 0.35s both;
+}
+@keyframes pop {
+  45% {
+    scale: 2;
+  }
+}
+.burst {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  overflow: hidden;
+}
+.bit {
+  position: absolute;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  background: var(--pass);
+}
+.bit.tall {
+  height: 0.9rem;
+}
+.bit.accent {
+  background: var(--hl-line);
+}
+.bit.ink {
+  background: none;
+  border: 1.5px solid var(--rule-strong);
+}
+
+/* ---------- Drill: the practice timer ---------- */
+/* A pill that follows you across pages. Board colours in both themes: it is a small instrument. */
+.timer-pill {
+  color-scheme: dark;
+  position: fixed;
+  z-index: 40;
+  right: clamp(0.75rem, 2vw, 1.5rem);
+  bottom: clamp(0.75rem, 2vw, 1.5rem);
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  gap: 0.2rem 0.8rem;
+  padding: 0.6rem 0.65rem 0.75rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  background: var(--sunk);
+  color: var(--ink);
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.55);
+  font-size: 0.9rem;
+}
+.t-task {
+  font-weight: 650;
+}
+.t-time {
+  font: 640 1.2rem/1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.t-target {
+  font: 400 0.8rem/1 var(--sans);
+  color: var(--ink-2);
+}
+.t-bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.t-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--link);
+  transition: width 1s linear;
+}
+.timer-pill.over .t-elapsed,
+.timer-pill.over .t-task {
+  color: var(--accent);
+}
+.timer-pill.over .t-fill {
+  background: var(--accent);
+}
+.timer-pill.done .t-fill {
+  background: var(--pass);
+}
+.timer-pill.done .t-elapsed {
+  color: var(--pass);
+}
+
+/* ---------- Drill: the run console ---------- */
+/* The checker's own output, streamed. Board colours in both themes: this is the terminal. */
+.console {
+  color-scheme: dark;
+  margin: 1rem 0 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  overflow: hidden;
+  background: var(--sunk);
+  color: var(--ink);
+}
+.console-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  padding: 0.5rem 0.6rem 0.5rem 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.console .console-title {
+  margin: 0;
+  font: 700 0.93rem/1.2 var(--sans);
+  letter-spacing: 0;
+}
+/* The state, as a word with a shape before it. */
+.console-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: var(--rule);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.console-state:empty {
+  display: none;
+}
+.console-state::before {
+  content: "";
+  flex: none;
+}
+.console[data-state="running"] .console-state::before {
+  width: 0.7em;
+  height: 0.7em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.console[data-state="pass"] .console-state,
+.console[data-state="done"] .console-state {
+  background: var(--pass);
+  color: var(--on-pass);
+}
+.console[data-state="partial"] .console-state,
+.console[data-state="skip"] .console-state {
+  background: var(--accent);
+  color: var(--on-action);
+}
+.console[data-state="fail"] .console-state,
+.console[data-state="error"] .console-state {
+  background: var(--miss);
+  color: var(--on-miss);
+}
+/* Tick, dash and cross. */
+.console:is([data-state="pass"], [data-state="done"]) .console-state::before,
+.tally.pass::before {
+  width: 0.3em;
+  height: 0.6em;
+  margin: 0 0.15em 0.15em 0.1em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.console:is([data-state="partial"], [data-state="skip"]) .console-state::before,
+.tally.skip::before {
+  width: 0.65em;
+  height: 2px;
+  background: currentColor;
+}
+.console:is([data-state="fail"], [data-state="error"]) .console-state::before,
+.tally.fail::before {
+  width: 0.7em;
+  height: 0.7em;
+  background:
+    linear-gradient(45deg, transparent 43%, currentColor 43% 57%, transparent 57%),
+    linear-gradient(-45deg, transparent 43%, currentColor 43% 57%, transparent 57%);
+}
+.console-tally {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin-right: auto;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.tally::before {
+  content: "";
+  flex: none;
+}
+.tally.pass {
+  color: var(--pass);
+}
+.tally.fail {
+  color: var(--miss);
+  font-weight: 700;
+}
+.tally.skip {
+  color: var(--accent);
+}
+.console-head .quiet {
+  font-size: 0.8rem;
+}
+.console-head .quiet[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--sunk);
+}
+/* While it runs, a light sweeps the console's top edge. */
+.console[data-state="running"] .console-head {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--link) 22%, transparent), transparent) 0 0 / 40% 100% no-repeat;
+  animation: sweep 1.6s linear infinite;
+}
+@keyframes sweep {
+  from {
+    background-position: -70% 0;
+  }
+  to {
+    background-position: 170% 0;
+  }
+}
+.log {
+  margin: 0;
+  min-height: 3.5rem;
+  max-height: 26rem;
+  padding: 0.9rem 1rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.log .l-pass {
+  color: var(--pass);
+}
+.log .l-fail {
+  color: var(--miss);
+  font-weight: 700;
+}
+.log .l-skip {
+  color: var(--accent);
+}
+.log .l-result {
+  font-weight: 700;
+}
+.log.only-fails :is(.l-pass, .l-skip) {
+  display: none;
+}
+.console-verdict {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--rule);
+  font-weight: 650;
+}
+.console-verdict:empty {
+  display: none;
+}
+.console[data-state="pass"] .console-verdict,
+.console[data-state="done"] .console-verdict {
+  background: var(--pass-tint);
+}
+.console[data-state="fail"] .console-verdict,
+.console[data-state="error"] .console-verdict {
+  background: var(--miss-tint);
+}
+.console ::selection {
+  background: color-mix(in srgb, var(--link) 35%, transparent);
+  color: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .console:not([hidden]) {
+    animation: fade-in 0.2s ease-out;
+  }
+}
+@media (max-width: 46rem) {
+  .timer-pill {
+    left: 0.75rem;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .plate {
+    gap: 0.8rem;
+    padding: 1rem 1rem 1.1rem 1.35rem;
+  }
+  .plate-mark .mark {
+    font-size: 1.5rem;
+  }
+  .plate.pass .plate-text {
+    padding-right: 0;
+  }
+  .stamp {
+    top: 0.9rem;
+    right: 0.8rem;
+    font-size: 0.8rem;
+  }
+  .plate .run-row > * {
+    flex: 1 1 auto;
+  }
+}
+
 /* ---------- Motion that answers an action, and page-to-page continuity ---------- */
 @media (prefers-reduced-motion: no-preference) {
   /* A link to a section of this page glides there (study.js adds the class on such a click);
@@ -2549,377 +3050,6 @@ html:not(.extras) .extra-toc {
   margin-top: 3rem;
 }
 
-/* Status plate: the answer to "have I done this?", right under the title. */
-.plate {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
-  margin: 1.3rem 0 0.4rem;
-  padding: 1rem 1.25rem 1.05rem;
-  border: 1.5px solid var(--rule-strong);
-  border-radius: 6px;
-  background: var(--surface);
-  position: relative;
-}
-.plate-mark .mark {
-  font-size: 2.1rem;
-  border-width: 2.5px;
-  border-radius: 6px;
-  vertical-align: top;
-}
-.plate-title {
-  font-size: 1.3rem;
-  font-weight: 760;
-  margin: 0.08rem 0 0.15rem;
-}
-.plate-text,
-.plate-note,
-.plate-onward {
-  margin: 0;
-  max-width: 62ch;
-}
-.plate-note {
-  margin-top: 0.45rem;
-  font-size: 0.92rem;
-}
-.plate-onward {
-  margin-top: 0.75rem;
-  font-weight: 700;
-}
-.plate.pass {
-  background: var(--pass);
-  border-color: var(--pass);
-  color: var(--on-pass);
-}
-.plate.pass .mark {
-  background: var(--on-pass);
-  border-color: var(--on-pass);
-  color: var(--pass);
-}
-.plate.pass a {
-  color: inherit;
-  text-decoration-thickness: 2px;
-}
-.plate.pass code {
-  background: rgb(255 255 255 / 0.16);
-}
-@media (prefers-color-scheme: dark) {
-  .plate.pass code {
-    background: rgb(0 0 0 / 0.14);
-  }}
-.plate.partial {
-  background: var(--partial-tint);
-  border-color: var(--partial);
-  padding-left: 1.9rem;
-}
-.plate.partial::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0.65rem;
-  border-radius: 4px 0 0 4px;
-  background: repeating-linear-gradient(-45deg, var(--partial) 0 5px, transparent 5px 10px);
-}
-.plate.next {
-  border: 2.5px solid var(--accent);
-  background: var(--accent-tint);
-}
-.plate-elsewhere {
-  margin: 0.7rem 0 0;
-  font-size: 0.92rem;
-}
-.plate.pass button.secondary,
-.plate.pass .linkish {
-  background: transparent;
-  color: var(--on-pass);
-  border-color: color-mix(in srgb, var(--on-pass) 70%, transparent);
-}
-.plate.pass button.secondary:hover {
-  background: rgb(255 255 255 / 0.12);
-}
-/* Room for the stamp, so it never sits on the text. */
-.plate.pass .plate-body {
-  padding-right: 8.5rem;
-}
-/* The inspection stamp on a passed drill. */
-.stamp {
-  position: absolute;
-  top: 0.85rem;
-  right: 1rem;
-  rotate: -8deg;
-  padding: 0.3rem 0.6rem 0.26rem;
-  border: 3px double var(--on-pass);
-  border-radius: 5px;
-  font: 800 1.05rem/1 var(--mono);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--on-pass);
-  pointer-events: none;
-}
-.stamp::after {
-  content: "!";
-}
-.plate.just-passed {
-  animation:
-    thud 0.38s ease-out 0.3s,
-    ring 1s ease-out 0.3s;
-}
-.plate.just-passed .stamp {
-  animation: slam 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
-}
-@keyframes slam {
-  0% {
-    opacity: 0;
-    scale: 3.4;
-    rotate: -26deg;
-  }
-  55% {
-    opacity: 1;
-    scale: 0.9;
-    rotate: -7deg;
-  }
-  78% {
-    scale: 1.05;
-  }
-  100% {
-    scale: 1;
-    rotate: -8deg;
-  }
-}
-@keyframes thud {
-  25% {
-    translate: 0 4px;
-  }
-  55% {
-    translate: 0 -1px;
-  }
-}
-@keyframes ring {
-  from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pass) 55%, transparent);
-  }
-  to {
-    box-shadow: 0 0 0 1.2rem transparent;
-  }
-}
-@keyframes pop {
-  0% {
-    scale: 1;
-  }
-  45% {
-    scale: 1.9;
-  }
-  100% {
-    scale: 1;
-  }
-}
-.burst {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 50;
-  overflow: hidden;
-}
-.bit {
-  position: absolute;
-  width: 0.5rem;
-  height: 0.65rem;
-  border-radius: 2px;
-  background: var(--pass);
-}
-.bit.tall {
-  height: 0.95rem;
-}
-.bit.partial {
-  background: repeating-linear-gradient(-45deg, var(--partial) 0 3px, var(--partial-tint) 3px 6px);
-}
-.bit.accent {
-  background: var(--accent);
-}
-.bit.ink {
-  background: var(--ink);
-}
-
-/* Practice timer: a button on the plate, and a pill that follows you across pages. */
-.timer-start::before {
-  content: "";
-  display: inline-block;
-  width: 0.75em;
-  height: 0.75em;
-  margin-right: 0.45em;
-  border: 2px solid currentColor;
-  border-radius: 50%;
-  vertical-align: -0.04em;
-}
-.timer-start[aria-pressed="true"]::before {
-  border-radius: 2px;
-  background: currentColor;
-}
-.timer-pill {
-  position: fixed;
-  z-index: 40;
-  right: clamp(0.75rem, 2vw, 1.5rem);
-  bottom: clamp(0.75rem, 2vw, 1.5rem);
-  display: grid;
-  grid-template-columns: auto auto auto;
-  align-items: center;
-  gap: 0.15rem 0.8rem;
-  padding: 0.55rem 0.6rem 0.7rem 1rem;
-  border-radius: 10px;
-  background: var(--code-bg);
-  color: var(--code-ink);
-  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.55);
-  font-size: 0.9rem;
-}
-.timer-pill a {
-  color: #a8d4f8;
-}
-.t-task {
-  font-weight: 650;
-}
-.t-time {
-  font: 700 1.15rem/1 var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-.t-target {
-  font-size: 0.8rem;
-  font-weight: 400;
-  color: #9fb3c0;
-}
-.t-bar {
-  grid-column: 1 / -1;
-  height: 4px;
-  border-radius: 2px;
-  background: rgb(255 255 255 / 0.12);
-  overflow: hidden;
-}
-.t-fill {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: #8fd8f0;
-  transition: width 1s linear;
-}
-.timer-pill.over .t-elapsed {
-  color: #f2cf7a;
-}
-.timer-pill.over .t-fill {
-  background: #e0a43a;
-}
-.timer-pill.done .t-fill {
-  background: #3faa72;
-}
-.timer-pill.done .t-elapsed {
-  color: #86dca8;
-}
-.timer-pill .quiet {
-  background: transparent;
-  color: var(--code-ink);
-  border-color: rgb(255 255 255 / 0.3);
-  font-size: 0.8rem;
-  padding: 0.2rem 0.55rem;
-}
-
-/* Output of a run: a small terminal under the button that started it. */
-.console {
-  margin: 1rem 0 0;
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--code-bg);
-  color: var(--code-ink);
-  border: 1px solid color-mix(in srgb, var(--code-bg) 70%, var(--rule-strong));
-}
-.console-head {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0.4rem 0.5rem 0.4rem 0.9rem;
-  background: var(--code-bar);
-}
-.console .console-title {
-  margin: 0;
-  font-size: 0.9rem;
-  color: var(--code-ink);
-}
-.console-state {
-  font: 700 0.78rem/1 var(--mono);
-  padding: 0.28rem 0.55rem;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.1);
-}
-.console[data-state="running"] .console-state::before {
-  content: "";
-  display: inline-block;
-  width: 0.5rem;
-  height: 0.5rem;
-  margin-right: 0.45rem;
-  border-radius: 50%;
-  background: #8fd8f0;
-  animation: blink 1s ease-in-out infinite;
-}
-@keyframes blink {
-  50% {
-    opacity: 0.25;
-  }
-}
-.console[data-state="pass"] .console-state,
-.console[data-state="done"] .console-state {
-  background: #3faa72;
-  color: #05140c;
-}
-.console[data-state="partial"] .console-state,
-.console[data-state="skip"] .console-state {
-  background: #e0a43a;
-  color: #241800;
-}
-.console[data-state="fail"] .console-state,
-.console[data-state="error"] .console-state {
-  background: #e5675d;
-  color: #2a0503;
-}
-.console-head .quiet {
-  margin-left: auto;
-  background: transparent;
-  color: var(--code-ink);
-  border-color: rgb(255 255 255 / 0.3);
-  font-size: 0.82rem;
-}
-.log {
-  margin: 0;
-  border-radius: 0;
-  min-height: 3.5rem;
-  max-height: 24rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.log .l-pass {
-  color: #86dca8;
-}
-.log .l-fail {
-  color: #ff9e96;
-  font-weight: 700;
-}
-.log .l-skip {
-  color: #f2cf7a;
-}
-.log .l-result {
-  color: #ffffff;
-  font-weight: 700;
-}
-.console-verdict {
-  margin: 0;
-  padding: 0.65rem 0.9rem;
-  border-top: 1px solid rgb(255 255 255 / 0.1);
-  font-weight: 650;
-}
-.console-verdict:empty {
-  display: none;
-}
-.plate.unknown {
-  border-style: dashed;
-}
-
 /* ---------- Finder dialog ---------- */
 .finder {
   width: min(42rem, calc(100vw - 2rem));
@@ -3033,108 +3163,6 @@ html:not(.extras) .extra-toc {
   color: var(--accent);
   font-weight: 700;
 }
-@media (max-width: 46rem) {
-  .timer-pill {
-    left: 0.75rem;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-  .plate.pass .plate-body {
-    padding-right: 0;
-  }
-  /* On a phone the stamp joins the flow, under the text. */
-  .stamp {
-    position: static;
-    grid-column: 2;
-    justify-self: start;
-    margin-top: 0.2rem;
-    font-size: 0.9rem;
-  }
-  .plate {
-    gap: 0.8rem;
-    padding-inline: 1rem;
-  }
-  .plate-mark .mark {
-    font-size: 1.6rem;
-  }}
-/* Unfolding starts from nothing, but only once the page has loaded: a page opened with
-   extras on shows them at once. */
-@starting-style {
-  html.ready section.extra,
-  html.ready li.mod-extra {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-     study.js); a page opened at a #section lands there at once. Headings and modules keep
-     scroll-margin for the sticky header. */
-  html.glide {
-    scroll-behavior: smooth;
-  }
-  @keyframes focus-in {
-    from {
-      outline-offset: 6px;
-    }
-  }
-  @view-transition {
-    navigation: auto;
-  }
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none;
-  }
-  ::view-transition-old(page) {
-    animation: page-out 0.14s ease-in both;
-  }
-  ::view-transition-new(page) {
-    animation: page-up 0.32s cubic-bezier(0.2, 0.8, 0.25, 1) 0.06s both;
-  }
-  @keyframes page-up {
-    from {
-      opacity: 0;
-      translate: 0 1.25rem;
-    }
-  }
-  @keyframes page-out {
-    to {
-      opacity: 0;
-    }
-  }
-  .finder[open] {
-    animation: finder-in 0.18s cubic-bezier(0.2, 0.8, 0.3, 1);
-  }
-  .finder[open]::backdrop {
-    animation: page-in 0.18s ease-out;
-  }
-  @keyframes finder-in {
-    from {
-      opacity: 0;
-      translate: 0 -0.6rem;
-      scale: 0.98;
-    }
-  }
-  .console:not([hidden]) {
-    animation: page-in 0.2s ease-out;
-  }
-  @supports (interpolate-size: allow-keywords) {
-    :root {
-      interpolate-size: allow-keywords;
-    }}}
-@media (prefers-reduced-motion: reduce) {
-  .plate.just-passed,
-.plate.just-passed .stamp {
-    animation: none;
-  }}
-@media print {
-  .timer-pill,
-.burst,
-.console {
-    display: none !important;
-  }
-  .finder {
-    display: none !important;
-  }}
-
 /* Question practice and mock exams. A missed answer is marked in red, with an icon and words too. */
 :root {
   --miss: #ff9e96;
