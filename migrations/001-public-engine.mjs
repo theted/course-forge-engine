@@ -8,7 +8,7 @@ export const summary = 'course CI installs the public engine without a deploy ke
 
 const STEP = /\n(?:[ \t]*#[^\n]*\n)*?([ \t]*)- name: Engine access\n(?:\1[ \t]+[^\n]*\n|[ \t]*\n(?=\1[ \t]+))*/;
 
-export async function migrate(root) {
+export const migrate = async root => {
   const file = join(root, '.github/workflows/course.yml');
   let text;
   try {
@@ -22,4 +22,4 @@ export async function migrate(root) {
   if (!m) return [];
   await writeFile(file, text.slice(0, m.index) + '\n' + text.slice(m.index + m[0].length));
   return ['.github/workflows/course.yml: removed the "Engine access" step (the engine is public)'];
-}
+};

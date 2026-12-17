@@ -9,7 +9,7 @@ Name each file `NNN-what-it-does.mjs`, numbered in order, and export:
 ```js
 export const engine = '0.4.0';          // the first engine version that needs this change
 export const summary = 'One line for the sync report';
-export async function migrate(courseRoot) { /* edit files; return a list of what changed */ }
+export const migrate = async courseRoot => { /* edit files; return a list of what changed */ };
 ```
 
 Sync reads the course's old engine version from its package-lock.json, installs the new one, then
