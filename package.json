@@ -18,6 +18,7 @@
     "./assert": "./lib/assert.mjs",
     "./claude": "./lib/claude.mjs",
     "./pricing": "./lib/pricing.mjs",
+    "./run": "./lib/run.mjs",
     "./util": "./lib/util.mjs",
     "./cli.mjs": "./cli.mjs",
     "./lib/*": "./lib/*",
