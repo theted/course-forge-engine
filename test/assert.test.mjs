@@ -99,3 +99,18 @@ test('mcpStdio talks to a stdio MCP server, and catches log lines on stdout', as
   assert.ok(lines.includes('         printed: server starting'), lines.join('\n'));
   assert.ok(lines.some(l => /exited \(code 1\)/.test(l)), lines.join('\n'));
 });
+
+test('schemaErrors validates string formats, and an unknown format is ignored without a warning', async t => {
+  const dir = await workspace(t);
+  const file = join(dir, 'formats.mjs');
+  await writeFile(file, `import * as a from ${JSON.stringify(ASSERT)};
+const s = { type: 'object', properties: { d: { type: 'string', format: 'date' }, t: { type: 'string', format: 'date-time' }, e: { type: 'string', format: 'email' },
+  u: { type: 'string', format: 'uuid' }, p: { type: 'string', format: 'duration' }, x: { type: 'string', format: 'made-up' } } };
+console.log(a.schemaErrors(s, { d: '2026-12-17', t: '2026-12-17T10:00:00Z', e: 'ana@example.com', u: '6f1c2a5e-8b1d-4c3a-9f2e-1a2b3c4d5e6f', p: 'P1D', x: 'anything' }));
+console.log(a.schemaErrors(s, { d: '2026-13-45', t: '2026-12-17 10:00', e: 'ana', u: '123', p: '1 day' }));`);
+  const { stdout, stderr } = await promisify(execFile)(process.execPath, [file], { env: { ...process.env, WORK: dir, COURSE_ROOT: dir } });
+  const [ok, bad] = stdout.trim().split('\n');
+  assert.equal(ok, 'null');
+  for (const field of ['d', 't', 'e', 'u', 'p']) assert.match(bad, new RegExp(`value/${field} must match format`));
+  assert.equal(stderr, '', 'no "unknown format ignored" warning');
+});
