@@ -10,20 +10,20 @@ import { ENGINE } from './helpers.mjs';
 
 const ASSERT = join(ENGINE, 'lib/assert.mjs');
 
-async function workspace(t, files = {}) {
+const workspace = async (t, files = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'assert-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
   return dir;
-}
+};
 
 // Runs a checker body; returns its stdout lines.
-async function checker(dir, body) {
+const checker = async (dir, body) => {
   const file = join(dir, 'checker.mjs');
   await writeFile(file, `import * as a from ${JSON.stringify(ASSERT)};\n${body}\n`);
   const { stdout } = await promisify(execFile)(process.execPath, [file], { env: { ...process.env, WORK: dir, COURSE_ROOT: dir, COURSE_COLOR: '0' } });
   return stdout.trimEnd().split('\n');
-}
+};
 
 test('the helpers refuse to run outside the harness', async t => {
   const dir = await workspace(t);

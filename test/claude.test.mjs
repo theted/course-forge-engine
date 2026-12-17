@@ -7,11 +7,11 @@ import test from 'node:test';
 import { createClaude, estimateUsd, ReplayMiss, replayKey, SpendCapError, usageUsd } from '../lib/claude.mjs';
 import { cli, demoCourse, git } from './helpers.mjs';
 
-async function tmp(t) {
+const tmp = async t => {
   const dir = await mkdtemp(join(tmpdir(), 'claude-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   return dir;
-}
+};
 const REQUEST = { model: 'claude-haiku-5-5', max_tokens: 100, messages: [{ role: 'user', content: 'Summarise: Oslo, rain' }] };
 const REPLY = { type: 'message', role: 'assistant', content: [{ type: 'text', text: 'Rain in Oslo.' }], stop_reason: 'end_turn', usage: { input_tokens: 12, output_tokens: 6 } };
 
@@ -96,7 +96,7 @@ const SOLUTION = `export async function summarise(client, text) {
 }
 `;
 
-async function courseWithClaudeDrill(t, { recorded }) {
+const courseWithClaudeDrill = async (t, { recorded }) => {
   const root = await demoCourse(t);
   const yaml = await readFile(join(root, 'course.yaml'), 'utf8');
   await writeFile(join(root, 'course.yaml'), yaml.replace('twins: ["03"]', 'twins: ["03", "04"]') + 'claude: {model: claude-haiku-5-5, max_usd_per_check: 0.01, max_usd_per_month: 1}\n');
@@ -111,7 +111,7 @@ async function courseWithClaudeDrill(t, { recorded }) {
   if (recorded) await put(`drills/fixtures/04/replay/${replayKey(REQUEST)}.json`, JSON.stringify({ request: REQUEST, reply: REPLY }));
   git(root, 'add', '-A');
   return root;
-}
+};
 
 test('selftest replays a claude-api drill for free, and skips one with nothing recorded', async t => {
   assert.ok(/twins: \["03"\]/.test(await readFile(join(await demoCourse(t), 'course.yaml'), 'utf8')), 'fixture assumption: demo module lists twin 03');

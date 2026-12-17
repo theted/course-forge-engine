@@ -14,7 +14,7 @@ const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key
 export const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, env: gitEnv(), stdio: 'pipe' }).toString();
 
 /** A Git checkout of the demo course in a temp dir, with node_modules/course-forge-engine linked to this engine. */
-export async function demoCourse(t, { commit = false } = {}) {
+export const demoCourse = async (t, { commit = false } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'course-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await cp(DEMO, dir, {
@@ -27,10 +27,10 @@ export async function demoCourse(t, { commit = false } = {}) {
   git(dir, 'add', '-A');
   if (commit) git(dir, '-c', 'user.name=t', '-c', 'user.email=t@example.org', 'commit', '--quiet', '-m', 'demo');
   return dir;
-}
+};
 
 /** Runs the CLI in a course, with `input` on stdin. Returns {code, stdout, stderr}. */
-export function cli(dir, args, env = {}, input = '') {
+export const cli = (dir, args, env = {}, input = '') => {
   try {
     const stdout = execFileSync(process.execPath, [CLI, ...args], {
       cwd: dir, env: { ...process.env, COURSE_COLOR: '0', ...env }, encoding: 'utf8', stdio: 'pipe', input,
@@ -39,4 +39,4 @@ export function cli(dir, args, env = {}, input = '') {
   } catch (e) {
     return { code: e.status, stdout: e.stdout ?? '', stderr: e.stderr ?? '' };
   }
-}
+};

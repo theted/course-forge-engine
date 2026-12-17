@@ -22,7 +22,7 @@ test('detects the server environment, including WSL and unknown platforms', () =
 });
 
 // A study server on the demo course: helpers for pages, and for runs with the session's token.
-async function open(t, { progress = '', ...options } = {}) {
+const open = async (t, { progress = '', ...options } = {}) => {
   const root = await demoCourse(t);
   const file = options.file ?? join(root, 'progress.tsv');
   if (!options.file) await writeFile(file, progress);
@@ -35,22 +35,22 @@ async function open(t, { progress = '', ...options } = {}) {
   const post = (path, override = {}) => req(path, { method: 'POST', headers: { origin: app.origin, 'x-study-csrf': csrf, ...override } });
   post.withBody = (path, body, override = {}) => req(path, { method: 'POST', body, headers: { origin: app.origin, 'x-study-csrf': csrf, 'content-type': 'application/json', ...override } });
   return { app, root, file, req, get, post, html };
-}
+};
 
 // The status plate under a drill's title: its state classes and its text.
-function plate(html) {
+const plate = html => {
   const node = dom.findOne(n => n.attribs?.class?.split(' ').includes('plate'), parseDocument(html).children);
   assert.ok(node, 'drill page has a status plate');
   return { state: node.attribs.class, text: dom.textContent(node).replace(/\s+/g, ' ') };
-}
+};
 
 // Reads a run's newline-delimited JSON: the output lines, then the final event.
-async function events(response) {
+const events = async response => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /application\/x-ndjson/);
   const all = (await response.text()).trim().split('\n').map(l => JSON.parse(l));
   return { lines: all.filter(e => 'line' in e).map(e => e.line), final: all.at(-1) };
-}
+};
 
 test('first home visit introduces the guide, then the dashboard and welcome page remain available', async t => {
   const { req, get } = await open(t);
@@ -261,18 +261,16 @@ test('the Find index carries the course commands and a course with none still se
 });
 
 // fetch cannot send a Host header of our choosing, so the read-only tests use http directly.
-function withHost(origin, { method = 'GET', path = '/', host, headers = {} }) {
-  return new Promise((ok, fail) => {
-    const req = httpRequest({ host: '127.0.0.1', port: new URL(origin).port, method, path, headers: { host, ...headers } }, res => {
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', c => (body += c));
-      res.on('end', () => ok({ status: res.statusCode, body }));
-    });
-    req.on('error', fail);
-    req.end();
+const withHost = (origin, { method = 'GET', path = '/', host, headers = {} }) => new Promise((ok, fail) => {
+  const req = httpRequest({ host: '127.0.0.1', port: new URL(origin).port, method, path, headers: { host, ...headers } }, res => {
+    let body = '';
+    res.setEncoding('utf8');
+    res.on('data', c => (body += c));
+    res.on('end', () => ok({ status: res.statusCode, body }));
   });
-}
+  req.on('error', fail);
+  req.end();
+});
 
 test('the public copy serves lessons on its public host only, and runs nothing', async t => {
   const publicHost = 'demo.example.test';
@@ -344,13 +342,13 @@ test('answers posted by the browser join this machine\'s log, once, and only for
 });
 
 // POSTs a body with the session's token (open() gives headers but no body).
-async function fetchPost(post, body, headers = {}, raw = false) {
+const fetchPost = async (post, body, headers = {}, raw = false) => {
   const response = await post.withBody('/reviews', raw ? body : JSON.stringify(body), headers);
   const text = await response.text();
   let parsed;
   try { parsed = JSON.parse(text); } catch { parsed = text; }
   return { status: response.status, body: parsed };
-}
+};
 
 test('a questions mock has its own timed page; a drills mock and an unknown id do not', async t => {
   const { get } = await open(t);

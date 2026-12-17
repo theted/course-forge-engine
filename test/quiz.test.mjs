@@ -8,12 +8,12 @@ import { loadQuestions } from '../lib/questions.mjs';
 import { readReviews } from '../lib/reviews.mjs';
 import { cli, demoCourse } from './helpers.mjs';
 
-async function setup(t) {
+const setup = async t => {
   const root = await demoCourse(t);
   const env = { COURSE_PROGRESS: join(root, 'progress.tsv'), COURSE_REVIEWS: join(root, 'reviews.jsonl') };
   const course = await loadCourse(root);
   return { root, env, course, bank: await loadQuestions(course) };
-}
+};
 // The letter of each right option, in authored order (what --in-order shows).
 const letters = q => q.options.map((o, i) => (o.correct ? String.fromCharCode(65 + i) : null)).filter(Boolean).join(',');
 

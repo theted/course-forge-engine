@@ -13,7 +13,7 @@ const tags = (html, name) => dom.getElementsByTagName(name, parseDocument(html).
 const demoConfig = parseCourse(await readFile(join(DEMO, 'course.yaml'), 'utf8'));
 
 // Keep each synthetic Git index isolated. No commit, author identity or network is needed.
-async function fixture(t, tracked) {
+const fixture = async (t, tracked) => {
   const dir = await mkdtemp(join(tmpdir(), 'catalog-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
@@ -26,7 +26,7 @@ async function fixture(t, tracked) {
   for (const [path, text] of Object.entries(tracked)) await put(path, text);
   git('add', '-f', '--', ...Object.keys(tracked));
   return { dir, put, git };
-}
+};
 
 test('follow the demo syllabus → lesson 10 → drill 01 → lesson heading', async t => {
   const course = await createCatalog(await demoCourse(t), demoConfig);

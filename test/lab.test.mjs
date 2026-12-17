@@ -63,7 +63,7 @@ cd "$root/.lab/copy" && exec bash -s
   'drills/mutants/01-not-enabled/expect': '01 is enabled\n',
 };
 
-async function labCourse(t) {
+const labCourse = async t => {
   const root = await mkdtemp(join(tmpdir(), 'course-lab-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const [path, text] of Object.entries(FILES)) {
@@ -72,7 +72,7 @@ async function labCourse(t) {
     if (path.startsWith('lab/')) await chmod(join(root, path), 0o755);
   }
   return root;
-}
+};
 
 const parses = yaml => parseCourse(yaml);
 const fails = (yaml, pattern) => assert.throws(() => parseCourse(yaml), e => e instanceof CourseError && pattern.test(e.message));

@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { ENGINE } from './helpers.mjs';
 import { callInNewProcess, freePort, freshImport, mapInNewProcess, runGroup, standIn, waitForPort, workFile } from '../lib/run.mjs';
 
-async function workspace(t, files = {}) {
+const workspace = async (t, files = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'run-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(files)) {
@@ -18,15 +18,15 @@ async function workspace(t, files = {}) {
     await writeFile(join(dir, name), text);
   }
   return dir;
-}
+};
 
 // Runs a checker body with WORK = dir; returns its stdout lines.
-async function checker(dir, body) {
+const checker = async (dir, body) => {
   const file = join(dir, 'checker.mjs');
   await writeFile(file, `import * as run from ${JSON.stringify(join(ENGINE, 'lib/run.mjs'))};\n${body}\n`);
   const { stdout } = await promisify(execFile)(process.execPath, [file], { env: { ...process.env, WORK: dir, COURSE_ROOT: dir, COURSE_COLOR: '0', DRILL: '07' } });
   return stdout.trimEnd().split('\n');
-}
+};
 
 test('loadModule: one check line, TypeScript first, and a hint that says what is wrong', async t => {
   const dir = await workspace(t, {

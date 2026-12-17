@@ -323,7 +323,7 @@ test('PreToolUse outcomes: the exit code and stdout table', () => {
   assert.equal(out({ code: 2, stderr: 'from stderr', stdout: json('deny') }).reason, 'because deny', 'exit 2 with a JSON deny reason uses it');
 });
 
-async function project(t, files) {
+const project = async (t, files) => {
   const dir = await mkdtemp(join(tmpdir(), 'claude-code-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(files)) {
@@ -332,7 +332,7 @@ async function project(t, files) {
     if (name.endsWith('.sh')) await chmod(join(dir, name), 0o755);
   }
   return dir;
-}
+};
 
 const GUARD = `#!/bin/sh
 input="$(cat)"

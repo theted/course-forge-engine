@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { ENGINE } from './helpers.mjs';
 import { resultData, resultText, showInput, STRICT_LIMITS, strictProblems, strictRequestProblems } from '../lib/tool-schema.mjs';
 
-async function checker(t, files, body) {
+const checker = async (t, files, body) => {
   const dir = await mkdtemp(join(tmpdir(), 'tool-schema-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
@@ -17,7 +17,7 @@ async function checker(t, files, body) {
   await writeFile(file, `import * as ts from ${JSON.stringify(join(ENGINE, 'lib/tool-schema.mjs'))};\n${body}\n`);
   const { stdout, stderr } = await promisify(execFile)(process.execPath, [file], { env: { ...process.env, WORK: dir, COURSE_ROOT: dir, COURSE_COLOR: '0', DRILL: '02' } });
   return { lines: stdout.trimEnd().split('\n'), stderr };
-}
+};
 
 const ORDER = {
   type: 'object',

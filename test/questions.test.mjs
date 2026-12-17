@@ -11,11 +11,11 @@ import { demoCourse, git } from './helpers.mjs';
 
 const NOW = new Date('2026-12-15T12:00:00Z');
 
-async function demo(t) {
+const demo = async t => {
   const root = await demoCourse(t);
   const course = await loadCourse(root);
   return { root, course, bank: await loadQuestions(course) };
-}
+};
 
 // A valid single-answer question to break one field at a time.
 const good = () => ({

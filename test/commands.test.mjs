@@ -6,7 +6,7 @@ import { commandIndexPath, parseCommandIndex } from '../study/commands.mjs';
 import { scoreRecord, tokens } from '../study/public/search.mjs';
 import { demoCourse, git } from './helpers.mjs';
 
-async function demo(t) {
+const demo = async t => {
   const course = await createCatalog(await demoCourse(t));
   // Titles of the best matches for a query, in the order the Find dialog would show them.
   const search = query => {
@@ -18,7 +18,7 @@ async function demo(t) {
       .map(r => r.title);
   };
   return { course, search };
-}
+};
 
 test('the index parses into exam and extra entries with man or help pointers', async t => {
   const { course } = await demo(t);
