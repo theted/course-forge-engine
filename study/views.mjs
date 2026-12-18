@@ -491,7 +491,7 @@ export const dashboard = (course, view, { can = () => false, practice = "" } = {
     <li>${mark("none next")}Up next</li>${twins ? `<li><span class="mark none twin" aria-hidden="true"></span>Optional twin, not counted in the ${snap?.total ?? "core"}</li>` : ""}</ul>`;
   const hero = `<section class="hero" id="progress" aria-labelledby="progress-title"><div class="hero-top">${snap ? ring({ ...view, core }) : ""}<div class="hero-text">
     <h1 id="progress-title">${escape(headline(course, { ...view, firstCore: course.modules.flatMap((m) => m.core)[0] }))}</h1>
-    ${issue ? `<p class="issue" role="status">${escape(issue)}</p>` : `<p class="pace" data-exam-pace hidden></p>`}</div>${
+    ${issue ? `<p class="issue" role="status">${escape(issue)}</p>` : `<p class="pace" data-exam-pace hidden></p>`}${snap?.warning ? `<p class="issue" role="status">${escape(snap.warning)}</p>` : ""}</div>${
       snap ? `<div class="exam-day" data-exam data-left="${snap.total - snap.done}"><p class="exam-count" data-exam-count hidden></p><label class="exam-set"><span data-exam-label>When is your exam?</span><input type="date" data-exam-date></label></div>` : ""
     }</div>
     ${snap ? strip(course, view) + legend : ""}</section>`;
