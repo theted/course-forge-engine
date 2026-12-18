@@ -21,7 +21,10 @@ test('tally counts only the protocol lines, and verdict never records a failure'
   assert.equal(verdict({ pass: 0, fail: 0, skip: 2 }), 'skip');
   assert.equal(verdict({ pass: 0, fail: 0, skip: 0 }, 1), 'error');
   assert.equal(verdict({ pass: 0, fail: 0, skip: 0 }, 0), 'skip');
-  assert.equal(verdict({ pass: 3, fail: 0, skip: 0 }, 1), 'error');
+  assert.equal(verdict({ pass: 3, fail: 0, skip: 0 }, 1), 'pass'); // `[ x ] && ok` as the last line
+  assert.equal(verdict({ pass: 3, fail: 0, skip: 1 }, 1), 'partial'); // `requires_linux || return`
+  assert.equal(verdict({ pass: 3, fail: 0, skip: 0 }, 127), 'error');
+  assert.equal(verdict({ pass: 3, fail: 0, skip: 0 }, 137), 'error');
   assert.equal(verdict({ pass: 3, fail: 0, skip: 0 }, null), 'error');
   assert.equal(verdict({ pass: 3, fail: 1, skip: 0 }, 1), 'fail');
   assert.equal(verdict({ pass: 0, fail: 0, skip: 2 }, 1), 'skip');
@@ -66,7 +69,7 @@ test('a checker that crashes after printing PASS lines is an error and records n
   const course = await loadCourse(root);
   const work = join(root, 'work', '02');
   await mkdir(work, { recursive: true });
-  await writeFile(join(root, 'drills/checks/02.sh'), 'ok "one"\nok "two"\nok "three"\nexit 1\n');
+  await writeFile(join(root, 'drills/checks/02.sh'), 'ok "one"\nok "two"\nok "three"\nnosuchcommand_xyz\n');
   const lines = [];
   const progressFile = join(root, 'crash-progress.tsv');
   const r = await runChecker(course, '02', join(root, 'drills/checks/02.sh'), { work }).done;
@@ -74,6 +77,10 @@ test('a checker that crashes after printing PASS lines is an error and records n
   assert.equal(r.status, 'error');
   const g = await gradeTask(course, '02', { progressFile, out: l => lines.push(l) });
   assert.equal(g.status, 'error');
+  await writeFile(join(root, 'drills/checks/02.sh'), 'ok "one"\nskip "no tool" || true\nfalse\n');
+  const partial = await runChecker(course, '02', join(root, 'drills/checks/02.sh'), { work }).done;
+  assert.equal(partial.code, 1);
+  assert.equal(partial.status, partial.counts.skip ? 'partial' : 'pass');
   assert.equal(await exists(progressFile), false, lines.join('\n'));
 });
 

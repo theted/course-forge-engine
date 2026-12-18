@@ -147,10 +147,10 @@ test('quitting a mock asks: abandon records nothing, submit scores the answered 
   assert.doesNotMatch(abandoned.out, /Score:/);
   assert.equal(await exists(abandoned.env.COURSE_REVIEWS), false);
   assert.equal(await exists(abandoned.env.COURSE_PROGRESS), false);
-  // Ctrl-D (the input ends) is an abandon too.
+  // Ctrl-D (the input ends) submits: only an explicit `a` abandons.
   const eof = await runMock(t, { script: async ({ input, right }) => input.end(`${right[0]}\n`) });
-  assert.match(eof.out, /Abandoned/);
-  assert.equal(await exists(eof.env.COURSE_REVIEWS), false);
+  assert.doesNotMatch(eof.out, /Abandoned/);
+  assert.match(eof.out, /Score: 1 of 5/);
   const submitted = await runMock(t, {
     script: async ({ input, right }) => input.end(`${right[0]}\n${right[1]}\nq\ns\n`),
   });
