@@ -3,7 +3,7 @@ import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { loadCourse } from '../lib/course.mjs';
-import { checkerFor, runChecker, tally, verdict } from '../lib/harness.mjs';
+import { checkerFor, gradeTask, runChecker, tally, verdict } from '../lib/harness.mjs';
 import { runnable, selftest } from '../lib/selftest.mjs';
 import { audit } from '../lib/audit.mjs';
 import { createCatalog } from '../study/catalog.mjs';
@@ -21,6 +21,10 @@ test('tally counts only the protocol lines, and verdict never records a failure'
   assert.equal(verdict({ pass: 0, fail: 0, skip: 2 }), 'skip');
   assert.equal(verdict({ pass: 0, fail: 0, skip: 0 }, 1), 'error');
   assert.equal(verdict({ pass: 0, fail: 0, skip: 0 }, 0), 'skip');
+  assert.equal(verdict({ pass: 3, fail: 0, skip: 0 }, 1), 'error');
+  assert.equal(verdict({ pass: 3, fail: 0, skip: 0 }, null), 'error');
+  assert.equal(verdict({ pass: 3, fail: 1, skip: 0 }, 1), 'fail');
+  assert.equal(verdict({ pass: 0, fail: 0, skip: 2 }, 1), 'skip');
 });
 
 test('checkers get the course, the workspace and the drill, and a crash is an error, not a pass', async t => {
@@ -55,6 +59,22 @@ test('checkers get the course, the workspace and the drill, and a crash is an er
   assert.equal(b.status, 'pass');
   assert.equal(await checkerFor(root, '03'), join(root, 'drills/checks/03.mjs'));
   assert.equal(await checkerFor(root, '42'), null);
+});
+
+test('a checker that crashes after printing PASS lines is an error and records nothing', async t => {
+  const root = await demoCourse(t);
+  const course = await loadCourse(root);
+  const work = join(root, 'work', '02');
+  await mkdir(work, { recursive: true });
+  await writeFile(join(root, 'drills/checks/02.sh'), 'ok "one"\nok "two"\nok "three"\nexit 1\n');
+  const lines = [];
+  const progressFile = join(root, 'crash-progress.tsv');
+  const r = await runChecker(course, '02', join(root, 'drills/checks/02.sh'), { work }).done;
+  assert.equal(r.counts.pass, 3);
+  assert.equal(r.status, 'error');
+  const g = await gradeTask(course, '02', { progressFile, out: l => lines.push(l) });
+  assert.equal(g.status, 'error');
+  assert.equal(await exists(progressFile), false, lines.join('\n'));
 });
 
 test('a checker that hangs is stopped at its time limit', async t => {
