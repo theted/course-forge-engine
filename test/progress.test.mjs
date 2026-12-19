@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { loadCourse, parseCourse } from '../lib/course.mjs';
@@ -33,11 +34,26 @@ test('snapshot agrees with the CLI for partials, twins and mock exams', async t 
   assert.ok(cli(dir, ['progress', 'next'], { COURSE_PROGRESS: file }).stdout.startsWith(`Next: ${snapshot.next},`));
 });
 
+test('an unknown task id is skipped with a warning, not fatal, and stays in the file', async () => {
+  const text = '01\tpass\t2024-02-29\n99\tpass\t2026-03-01\n__proto__\tpass\t2026-03-01\n';
+  const snap = progressSnapshot(course, text);
+  assert.equal(snap.records['01'].status, 'pass');
+  assert.deepEqual(snap.unknown, ['99', '__proto__']);
+  assert.match(snap.warning, /99, __proto__/);
+  assert.equal(Object.hasOwn(snap.records, '99'), false);
+  const dir = await mkdtemp(join(tmpdir(), 'cfe02-'));
+  const file = join(dir, 'progress.tsv');
+  await writeFile(file, text);
+  await recordProgress(course, file, '02', 'pass', { env: course.environments[0], date: '2026-03-02' });
+  assert.match(await readFile(file, 'utf8'), /^99\tpass\t2026-03-01$/m);
+  await rm(dir, { recursive: true });
+});
+
 test('malformed progress identifies the bad row rather than reporting an empty or completed course', () => {
   for (const bad of [
     '02\tpass', '02\tpass\t2026-03-01\thost\textra', '02\tskip\t2026-03-01',
     '02\tpass\t', '02\tpass\t2026-02-29', '02\tpass\tyesterday',
-    '99\tpass\t2026-03-01', '__proto__\tpass\t2026-03-01', '02\tpass\t2026-03-01\tmars',
+    '02\tpass\t2026-03-01\tmars',
   ]) {
     assert.throws(() => progressSnapshot(course, `01\tpass\t2024-02-29\n${bad}`),
       { name: 'SyntaxError', message: /progress.*line 2/i }, bad);

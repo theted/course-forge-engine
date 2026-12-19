@@ -188,7 +188,7 @@ test('selftest --host flags a fresh state that fails no check, such as a checker
   const lines = [];
   const [, two] = await selftest(course, ['01', '02'], { host: true, out: l => lines.push(l) });
   assert.equal(two.ok, false);
-  assert.match(two.notes.join('; '), /fresh state fails no check \(the checker stopped \(exit code 127\) before any check\)/);
+  assert.match(two.notes.join('; '), /fresh state fails no check \(the checker crashed \(exit code 127\)\)/);
 });
 
 test('progress import merges another record file, keeps better records and refuses unknown tasks', async t => {

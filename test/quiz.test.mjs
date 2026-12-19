@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { loadCourse } from '../lib/course.mjs';
 import { assembleForms } from '../lib/mockform.mjs';
 import { loadQuestions } from '../lib/questions.mjs';
+import { mockCommand } from '../lib/quiz.mjs';
 import { readReviews } from '../lib/reviews.mjs';
 import { cli, demoCourse } from './helpers.mjs';
 
@@ -80,4 +82,78 @@ test('reviews export and import move answers between machines without double cou
   assert.match(status, /2 answers in /);
   assert.match(status, /d1 {3}Tool design +60% of the exam {3}1 of 6 seen, 1 right on the last try/);
   assert.match(status, /Practise next: d/);
+});
+
+// Runs mockCommand in-process with a scripted stdin and a fake clock; returns what it printed.
+const runMock = async (t, { script, clock = { value: 0 } }) => {
+  const { root, env, course, bank } = await setup(t);
+  const saved = { p: process.env.COURSE_PROGRESS, r: process.env.COURSE_REVIEWS };
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of [['COURSE_PROGRESS', saved.p], ['COURSE_REVIEWS', saved.r]]) value === undefined ? delete process.env[key] : (process.env[key] = value);
+  });
+  const printed = [];
+  t.mock.method(console, 'log', (...a) => printed.push(a.join(' ')));
+  t.mock.method(process.stdout, 'write', chunk => { printed.push(String(chunk)); return true; });
+  const input = new PassThrough();
+  const form = assembleForms(course, bank).forms.get('mock-b');
+  const right = form.items.map(id => letters(bank.questions.get(id)));
+  const done = mockCommand(course, ['mock-b', '--in-order'], { input, now: () => clock.value });
+  // Waits until the mock is asking its next question (the n-th prompt).
+  const tick = async (n = 1) => {
+    while (printed.filter(l => /Enter to skip, q to stop/.test(l)).length < n) await new Promise(resolve => setImmediate(resolve));
+  };
+  await script({ input, right, clock, tick, minutes: form.minutes });
+  const code = await done;
+  return { code, out: printed.join('\n'), env, course };
+};
+const exists = path => access(path).then(() => true, () => false);
+
+test('an answer typed after the deadline is discarded, and the mock still submits', async t => {
+  const r = await runMock(t, {
+    script: async ({ input, right, clock, tick, minutes }) => {
+      await tick();
+      clock.value = minutes * 60_000 + 1; // the learner sat on question 1 until after time was up
+      input.write(`${right[0]}\n`);
+    },
+  });
+  assert.match(r.out, /Time is up\. That answer came too late/);
+  assert.match(r.out, /Score: 0 of 5/);
+  const { events } = await readReviews(r.env.COURSE_REVIEWS);
+  assert.equal(events.length, 5);
+  assert.ok(events.every(e => !e.correct));
+});
+
+test('the mock submits at the deadline without waiting for an answer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = await runMock(t, {
+    script: async ({ clock, tick, minutes }) => {
+      await tick();
+      clock.value = minutes * 60_000;
+      t.mock.timers.tick(minutes * 60_000);
+    },
+  });
+  assert.match(r.out, /Time is up/);
+  assert.match(r.out, /Score: 0 of 5/);
+});
+
+test('quitting a mock asks: abandon records nothing, submit scores the answered ones', async t => {
+  const abandoned = await runMock(t, {
+    script: async ({ input, right }) => input.end(`${right[0]}\n${right[1]}\nq\na\n`),
+  });
+  assert.equal(abandoned.code, 1);
+  assert.match(abandoned.out, /Stopped with 2 of 5 answered/);
+  assert.match(abandoned.out, /Abandoned: nothing was scored or recorded\./);
+  assert.doesNotMatch(abandoned.out, /Score:/);
+  assert.equal(await exists(abandoned.env.COURSE_REVIEWS), false);
+  assert.equal(await exists(abandoned.env.COURSE_PROGRESS), false);
+  // Ctrl-D (the input ends) submits: only an explicit `a` abandons.
+  const eof = await runMock(t, { script: async ({ input, right }) => input.end(`${right[0]}\n`) });
+  assert.doesNotMatch(eof.out, /Abandoned/);
+  assert.match(eof.out, /Score: 1 of 5/);
+  const submitted = await runMock(t, {
+    script: async ({ input, right }) => input.end(`${right[0]}\n${right[1]}\nq\ns\n`),
+  });
+  assert.match(submitted.out, /Score: 2 of 5/);
+  assert.equal((await readReviews(submitted.env.COURSE_REVIEWS)).events.filter(e => e.mode === 'mock').length, 5);
 });

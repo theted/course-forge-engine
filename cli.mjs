@@ -59,7 +59,9 @@ const MARK = { pass: '[x]', partial: '[~]' };
 
 const snapshot = async course => {
   const file = progressFile(course);
-  return { file, snap: progressSnapshot(course, mergeRecords(course, await readProgress(file))) };
+  const snap = progressSnapshot(course, mergeRecords(course, await readProgress(file)));
+  if (snap.warning) console.error(`warning: ${snap.warning}`);
+  return { file, snap };
 };
 
 const taskTitle = (course, id) => (MOCK_ID.test(id) ? course.mocks.find(m => m.id === id)?.title : course.drills.get(id)?.title) ?? id;
