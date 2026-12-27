@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { ENGINE } from './helpers.mjs';
-import { resultData, resultText, showInput, STRICT_LIMITS, strictProblems, strictRequestProblems } from '../lib/tool-schema.mjs';
+import { resultData, resultText, showInput, STRICT_LIMITS, STRICT_LIMITS_LATER, strictProblems, strictRequestProblems } from '../lib/tool-schema.mjs';
 
 const checker = async (t, files, body) => {
   const dir = await mkdtemp(join(tmpdir(), 'tool-schema-test-'));
@@ -74,7 +74,7 @@ test('strictProblems: what strict tool use and structured outputs refuse, by the
     type: 'object',
     properties: {
       qty: { type: 'integer', minimum: 1 },
-      code: { type: 'string', maxLength: 4, pattern: '^(?=A)\\w+$' },
+      code: { type: 'string', pattern: '^(?=A)\\w+$' },
       word: { type: 'string', pattern: '\\bcat\\b' },
       twice: { type: 'string', pattern: '(a)\\1' },
       tags: { type: 'array', items: { type: 'string' }, minItems: 2, uniqueItems: true },
@@ -98,7 +98,6 @@ test('strictProblems: what strict tool use and structured outputs refuse, by the
   }, 'input_schema');
   const has = re => assert.ok(bad.problems.some(p => re.test(p)), `${re} in:\n${bad.problems.join('\n')}`);
   has(/^input_schema\.qty: "minimum" is not supported/);
-  has(/input_schema\.code: "maxLength"/);
   has(/input_schema\.code: pattern uses lookahead or lookbehind/);
   has(/input_schema\.word: pattern uses word boundaries/);
   has(/input_schema\.twice: pattern uses backreferences/);
@@ -118,6 +117,29 @@ test('strictProblems: what strict tool use and structured outputs refuse, by the
   assert.equal(bad.unions, 1, 'mixed uses anyOf');
   assert.equal(strictProblems({ type: 'object', properties: {}, additionalProperties: false }).problems.length, 0);
   assert.match(strictProblems({ type: 'object' }).problems[0], /^schema: /, 'the root is called "schema" unless named');
+});
+
+test('strictProblems accepts string lengths, and only annotations beside anyOf', () => {
+  const wrap = x => ({ type: 'object', properties: { x }, required: ['x'], additionalProperties: false });
+  assert.deepEqual(strictProblems(wrap({ type: 'string', minLength: 1, maxLength: 4 })).problems, []);
+  const anyOf = [{ type: 'string' }, { type: 'null' }];
+  assert.deepEqual(strictProblems(wrap({ title: 't', description: 'd', anyOf })).problems, []);
+  for (const beside of [{ type: 'string' }, { properties: {} }, { enum: ['a'] }])
+    assert.ok(strictProblems(wrap({ ...beside, anyOf })).problems.some(p => /anyOf can't sit beside/.test(p)), JSON.stringify(beside));
+});
+
+test('strictRequestProblems applies the 20/24/16 limits to Claude 5.5 and earlier only', () => {
+  const tools = Array.from({ length: 25 }, (_, i) => ({
+    name: `t${i}`, strict: true,
+    input_schema: { type: 'object', properties: { a: { type: ['string', 'null'] } }, additionalProperties: false },
+  }));
+  for (const model of [undefined, 'claude-haiku-5-5', 'claude-fable-5-2', 'claude-haiku-4-5-20251001', 'claude-sonnet-4-20250514', 'claude-mythos-preview'])
+    assert.equal(strictRequestProblems({ model, tools }).problems.length, 3, String(model));
+  for (const model of ['claude-sonnet-5-6', 'claude-opus-5-6', 'us.anthropic.claude-opus-5-6', 'claude-opus-6'])
+    assert.deepEqual(strictRequestProblems({ model, tools }), { problems: [], strictTools: 25, optional: 25, unions: 25 }, model);
+  assert.deepEqual(STRICT_LIMITS_LATER, { strictTools: 256 });
+  const many = Array.from({ length: 257 }, (_, i) => ({ ...tools[0], name: `t${i}` }));
+  assert.deepEqual(strictRequestProblems({ model: 'claude-opus-5-6', tools: many }).problems, ['request: 257 strict tools (at most 256)']);
 });
 
 test('strictRequestProblems adds up every strict schema in a request against the per-request limits', () => {
