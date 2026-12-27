@@ -160,7 +160,7 @@ lastToolResults(model.requests.at(-1));   // the tool_result blocks the code sen
 | `objectSchema(name, tool)` *checker* | checks `input_schema` is a valid object schema; returns it |
 | `schemaCases(label, schema)` *checker* | `{ accepts(input, why), rejects(input, why) }`, one check line each, titled `<label> accepts {city:"Oslo"} (<why>)` |
 | `strictProblems(schema)` | why strict tool use / structured outputs would refuse a schema: unsupported keywords and formats, complex enums, external or recursive `$ref`, `allOf` limits, unsupported regex; also counts optional and union-typed parameters |
-| `strictRequestProblems(request)` | the same across a request's strict tools and `output_config.format`, against `STRICT_LIMITS` (20 strict tools, 24 optional, 16 union-typed parameters) |
+| `strictRequestProblems(request)` | the same across a request's strict tools and `output_config.format`, plus the limits for `request.model`: `STRICT_LIMITS` for Claude 5.5 and earlier or no model (20 strict tools, 24 optional, 16 union-typed parameters), `STRICT_LIMITS_LATER` for later ones (256 strict tools) |
 | `startServer(base, { timeout })` *checker* | starts the learner's MCP server over stdio (SKIP without `@modelcontextprotocol/sdk`) |
 | `resultText(result)`, `resultData(result)` | an MCP tool result's text; its structured content or parsed JSON |
 
