@@ -8,16 +8,17 @@ import { approx } from '../lib/util.mjs';
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ≠ ${b}`);
 
-test('the table holds the four current models at the pricing page\'s prices', () => {
-  assert.deepEqual(Object.keys(MODELS), ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+test('the table holds the current models, and the 5.5 ones, at the pricing page\'s prices', () => {
+  assert.deepEqual(Object.keys(MODELS), ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
   const perMTok = id => {
     const m = MODELS[id];
     return [m.input, m.input * CACHE_WRITE['5m'], m.input * CACHE_WRITE['1h'], m.input * m.cacheRead, m.output].map(x => Math.round(x * 1000) / 1000);
   };
   // Base input, 5-minute write, 1-hour write, cache hit, output (USD per million tokens).
   assert.deepEqual(perMTok('claude-fable-5-2'), [8, 10, 16, 0.2, 40]);
-  assert.deepEqual(perMTok('claude-opus-5-5'), [4, 5, 8, 0.2, 20]);
-  assert.deepEqual(perMTok('claude-sonnet-5-5'), [2, 2.5, 4, 0.1, 10]);
+  for (const id of ['claude-opus-5-6', 'claude-opus-5-5']) assert.deepEqual(perMTok(id), [4, 5, 8, 0.2, 20]);
+  for (const id of ['claude-sonnet-5-6', 'claude-sonnet-5-5']) assert.deepEqual(perMTok(id), [2, 2.5, 4, 0.1, 10]);
+  assert.equal(MODELS['claude-sonnet-5-6'].effort, 'medium', 'Sonnet 5.5 defaults to high, 5.6 to medium');
   assert.deepEqual(perMTok('claude-haiku-5-5'), [0.1, 0.125, 0.2, 0.01, 0.5]);
   assert.deepEqual(MODELS['claude-haiku-5-5'].longPrompt, { above: 100_000, input: 0.5, output: 2.5 });
   assert.equal(BATCH_DISCOUNT, 0.5);
@@ -26,7 +27,7 @@ test('the table holds the four current models at the pricing page\'s prices', ()
 });
 
 test('the engine\'s spend caps use the same table, for the models a drill may call', () => {
-  assert.deepEqual(PRICES, { 'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20] });
+  assert.deepEqual(PRICES, { 'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-6': [2, 10], 'claude-opus-5-6': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20] });
 });
 
 test('costUsd prices input, cache writes by lifetime, cache reads and output', () => {
