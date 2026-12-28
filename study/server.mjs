@@ -165,7 +165,8 @@ export const startStudy = async ({
     try {
       // Merged, best of each line, in case the file holds rows from several environments.
       const snap = progressSnapshot(config, mergeRecords(config, await readRecord()));
-      return { snap, source };
+      // A course that has no drills or mocks yet has no progress to show, and isn't complete either.
+      return snap.total ? { snap, source } : { source };
     } catch (e) {
       return {
         issue: `Cannot read progress from ${source}: ${e.message}. Lessons are still available.`,

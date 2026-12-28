@@ -74,6 +74,22 @@ test('first home visit introduces the guide, then the dashboard and welcome page
   assert.match(await (await req('/dashboard')).text(), /id="progress"/);
 });
 
+test('a course without drills or mocks has no progress to show, and is not complete', async t => {
+  const root = await demoCourse(t);
+  const yaml = await readFile(join(root, 'course.yaml'), 'utf8');
+  await writeFile(join(root, 'course.yaml'), yaml.replace(/^ {4}core: .*$/gm, '    core: []').replace(/^ {4}twins: .*\n/gm, '').replace(/^mocks:\n(?: {2,}.*\n)+/m, 'mocks: []\n'));
+  await rm(join(root, 'drills'), { recursive: true });
+  await rm(join(root, 'mocks'), { recursive: true });
+  const app = await startStudy({ root, port: 0, file: join(root, 'progress.tsv') });
+  t.after(() => app.close());
+  for (const path of ['/', '/read/docs/10-tool-design.md']) {
+    const response = await fetch(new URL(path, app.url), { headers: { cookie: WELCOME } });
+    const page = await response.text();
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(page, /NaN|Course complete|All 0 core|0\/0/, path);
+  }
+});
+
 test('the dashboard shows the course map, the ring, the exam date and the next step from the record', async t => {
   const { html } = await open(t, { progress: '01\tpass\t2026-12-01\n03\tpass\t2026-12-02\n' });
   assert.match(html, /1 of 4 core drills and mock exams passed/);
