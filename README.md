@@ -102,7 +102,7 @@ against [the pricing page](https://platform.claude.com/docs/en/about-claude/pric
 
 ```js
 import { costUsd } from 'course-forge-engine/pricing';
-costUsd('claude-sonnet-5-5', { input_tokens: 2000, output_tokens: 500, cache_read_input_tokens: 50000 });
+costUsd('claude-sonnet-5-6', { input_tokens: 2000, output_tokens: 500, cache_read_input_tokens: 50000 });
 ```
 
 `course-forge-engine/claude` reads its prices from here; `usageUsd()` now counts cache writes,

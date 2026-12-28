@@ -115,6 +115,10 @@ test('the lint catches the quality problems that make a bank misleading', async 
   assert.match(errors({ ...good(), sources: [{ url: 'http://json-schema.org/x', quote: 'q' }] }), /not https on an allowed domain/);
   assert.match(errors({ ...good(), sources: [{ url: 'https://blog.example.com/x', quote: 'q' }] }), /not https on an allowed domain/);
   assert.match(errors({ ...good(), verified: '2027-01-01' }), /verified 2027-01-01 is in the future/);
+  // Checked just after midnight in Stockholm: UTC still has the day before, and that day is no future.
+  const lintAt = (now, verified) => lintQuestions(course, parseBank(course, new Map([['questions/d1/d1-sample.yaml', stringify({ ...good(), verified, id: 'd1-sample' })]])), { catalog, now: new Date(now) }).errors.join('\n');
+  assert.equal(lintAt('2026-12-27T23:30:00Z', '2026-12-28'), '');
+  assert.match(lintAt('2026-12-27T23:30:00Z', '2026-12-29'), /verified 2026-12-29 is in the future/);
   assert.match(errors({ ...good(), lesson: 'docs/10-tool-design.md#no-such-heading' }), /lesson docs\/10-tool-design\.md#no-such-heading goes nowhere/);
   assert.match(errors({ ...good(), stem: 'See [the missing page](docs/99-nope.md) and answer: which keyword rejects unknown fields?' }), /stem: link "the missing page" goes nowhere/);
   const multi = { ...good(), type: 'multi', select: 2, options: opts.map((o, i) => ({ ...o, correct: i < 2 })) };
