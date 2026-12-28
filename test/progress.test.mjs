@@ -145,6 +145,6 @@ test('the last mock is a core step; once recorded, partials and missing twins do
   assert.match(cli(dir, ['progress', 'next'], { COURSE_PROGRESS: file }).stdout, /^Every core task has a record/);
   assert.match(cli(dir, ['progress', 'unmark', '1'], { COURSE_PROGRESS: file }).stdout, /Removed the record for 01/);
   assert.equal(cli(dir, ['progress', 'mark', '42'], { COURSE_PROGRESS: file }).code, 2);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, where the learner is
   assert.equal(cli(dir, ['progress', 'raw'], { COURSE_PROGRESS: file }).stdout, `02\tpass\t2026-03-01\nmock-a\tpass\t${today}\thost\nmock-b\tpass\t${today}\thost\n`);
 });
