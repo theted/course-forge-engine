@@ -150,16 +150,30 @@ const examDay = () => {
   paint();
 };
 
+// What Find knows about a row that isn't a command: its title, then its other words (what kind of
+// page it is, its file name, words the server added).
+const rowRecord = (li) => ({
+  t: li.querySelector(".f-title")?.textContent ?? "",
+  k: [li.dataset.words ?? "", li.querySelector(".f-path")?.textContent ?? ""],
+  c: "",
+  m: "",
+  r: "",
+  g: "",
+});
+
 const finder = () => {
   const dialog = byId("finder");
   if (!dialog) return;
   const input = byId("find"),
-    lessons = byId("results"),
-    actions = byId("actions"),
-    commands = byId("commands"),
     empty = byId("empty"),
     results = byId("finder-results");
-  const records = JSON.parse(byId("command-data")?.textContent || "[]");
+  const commands = JSON.parse(byId("command-data")?.textContent || "[]");
+  // Every row with what it is matched on, in the order the server wrote them.
+  const groups = all(".find-group", results).map((group, order) => {
+    const list = group.querySelector(".results");
+    const rows = [...list.children].map((li, at) => ({ li, at, record: list.id === "commands" ? commands[Number(li.dataset.i)] : rowRecord(li) }));
+    return { group, list, rows, order };
+  });
   all('[role="option"]', results).forEach((row, n) => (row.id = `find-${n}`));
   const rows = () => all('li:not([hidden]) > [role="option"]', results);
   // One row is always the one Enter opens. Typing stays in the field; the arrow keys and the
@@ -176,42 +190,25 @@ const finder = () => {
     input.setAttribute("aria-activedescendant", active.id);
     if (scroll) active.scrollIntoView({ block: "nearest" });
   };
+  // Every typed word must match a row somewhere; a near miss (a typo, a word's first letters) still
+  // counts, but well below a real match, so weak rows drop out once anything matches well.
   const filter = () => {
-    const query = input.value.trim().toLowerCase();
-    const terms = query.split(/\s+/).filter(Boolean);
-    const has = (li) => {
-      const text = `${li.textContent} ${li.dataset.words ?? ""}`.toLowerCase();
-      return terms.every((t) => text.includes(t));
-    };
+    const words = tokens(input.value);
+    const allowed = (li) => !(li.classList.contains("extra") && !extrasOn()) && (words.length > 0 || !li.classList.contains("more"));
+    for (const g of groups) for (const row of g.rows) row.score = allowed(row.li) ? scoreRecord(words, row.record) : 0;
+    const best = Math.max(0, ...groups.flatMap((g) => g.rows.map((row) => row.score)));
     let count = 0;
-    // Places are always offered; a setting only when it is typed for.
-    for (const li of actions.children) {
-      li.hidden = !has(li) || (li.classList.contains("setting") && !terms.length);
-      if (!li.hidden) count++;
+    for (const g of groups) {
+      const shown = g.rows.filter((row) => row.score > 0 && (!words.length || row.score >= best * 0.4));
+      for (const row of g.rows) row.li.hidden = !shown.includes(row);
+      // Best match first; the written order breaks ties, and stands when nothing is typed.
+      g.list.append(...[...g.rows].sort((a, b) => (words.length ? b.score - a.score : 0) || a.at - b.at).map((row) => row.li));
+      g.group.hidden = !shown.length;
+      g.top = Math.max(0, ...shown.map((row) => row.score));
+      count += shown.length;
     }
-    actions.closest(".find-group").hidden = ![...actions.children].some((li) => !li.hidden);
-    // Lessons and drills: every typed word must appear in the title or path.
-    let found = 0;
-    for (const li of lessons.children) {
-      li.hidden = !has(li) || (li.classList.contains("extra") && !extrasOn());
-      if (!li.hidden) found++;
-    }
-    count += found;
-    lessons.closest(".find-group").hidden = !found;
-    // Commands: fuzzy score, best match first; the authored order breaks ties.
-    if (commands) {
-      const words = tokens(query);
-      const ranked = [...commands.children].map((li) => {
-        const i = Number(li.dataset.i);
-        const score = scoreRecord(words, records[i]);
-        li.hidden = !score || (li.classList.contains("extra") && !extrasOn());
-        if (!li.hidden) count++;
-        return { li, score, i };
-      });
-      ranked.sort((a, b) => b.score - a.score || a.i - b.i);
-      commands.append(...ranked.map((r) => r.li));
-      commands.closest(".find-group").hidden = !ranked.some((r) => !r.li.hidden);
-    }
+    // The group holding the best match comes first, so Enter opens it.
+    results.append(...[...groups].sort((a, b) => (words.length ? b.top - a.top : 0) || a.order - b.order).map((g) => g.group));
     empty.hidden = count > 0;
     results.scrollTop = 0;
     choose(null);

@@ -189,6 +189,33 @@ test('Find offers lessons and drills, never a solution written in Markdown, whic
   assert.equal((await fetch(app.origin + '/read/drills/solutions/01/files/NOTES.md', { headers: { cookie: WELCOME } })).status, 200);
 });
 
+test('Find says what each page is, and offers a practice session of every part of the course', async t => {
+  const { html } = await open(t);
+  const list = id => dom.findOne(n => n.attribs?.id === id, parseDocument(html).children);
+  const rows = id => dom.getElementsByTagName('a', list(id).children).map(a => [a.attribs.href, dom.textContent(a).replace(/\s+/g, ' ').trim()]);
+  // A page is named by what it is to the learner, not by its file.
+  const pages = new Map(rows('results'));
+  assert.match(pages.get('/read/docs/10-tool-design.md'), /^10: Tool definitions ?Lesson, module 1$/);
+  assert.match(pages.get('/read/drills/02-greet-script.md'), /Drill, module 2$/);
+  assert.match(pages.get('/read/mocks/mock-a.md'), /Mock exam, module 8$/);
+  // The review is a place to go; the sessions wait until they are typed for.
+  assert.ok(rows('actions').some(([href, text]) => href === '/practice?kind=due&go=1' && text === 'Review what is due'));
+  assert.deepEqual(rows('sessions'), [
+    ['/practice?kind=missed&go=1', 'Practise what you missed or guessedSpaced review'],
+    ['/practice?module=1&go=1', 'Practise module 1: Design tools6 questions'],
+    ['/practice?module=2&go=1', 'Practise module 2: Automate with the shell3 questions'],
+    ['/practice?lesson=docs%2F10-tool-design.md&go=1', 'Practise lesson 10: Tool definitions6 questions'],
+    ['/practice?lesson=docs%2F20-shell-scripts.md&go=1', 'Practise lesson 20: Scripts that fail well3 questions'],
+    ['/practice?task=1.1&go=1', 'Practise task 1.1: Write tool definitions whose descriptions say when to use each tool, and when not to2 questions'],
+    ['/practice?task=1.2&go=1', 'Practise task 1.2: Constrain tool input with a strict JSON Schema4 questions'],
+    ['/practice?task=2.1&go=1', 'Practise task 2.1: Write a shell script that validates its arguments and reports errors on stderr3 questions'],
+    ['/practice?domain=d1&go=1', 'Practise domain: Tool design6 questions'],
+    ['/practice?domain=d2&go=1', 'Practise domain: Shell automation3 questions'],
+    ['/mock/mock-b', 'Take mock exam BMock exam'],
+  ]);
+  assert.ok(dom.getElementsByTagName('li', list('sessions').children).every(li => li.attribs.class === 'more'));
+});
+
 test('the practice index counts the practice pool by lesson, module, task and domain', () => {
   const course = { modules: [{ id: 1, docs: ['10'] }, { id: 2, docs: ['20'] }], lessons: new Map([['10', { path: 'docs/10-a.md' }], ['20', { path: 'docs/20-b.md' }]]) };
   const q = (lesson, task, domain, pool = 'practice') => ({ lesson, task, domain, pool });

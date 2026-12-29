@@ -2966,6 +2966,7 @@ button[aria-busy="true"]::before {
   background: transparent;
   font-size: 1.1rem;
   outline: 0;
+  text-overflow: ellipsis;
 }
 .finder-bar:has(input:focus-visible) {
   box-shadow: inset 0 -2px 0 var(--focus);
@@ -3059,6 +3060,10 @@ button[aria-busy="true"]::before {
   color: var(--accent);
   font-weight: 700;
 }
+/* A practice session: the count it would draw from sits where a page says what it is. */
+#sessions .f-path {
+  font-variant-numeric: tabular-nums;
+}
 .finder-empty {
   margin: 0;
   padding: 1.4rem 1.1rem;
@@ -3079,12 +3084,18 @@ button[aria-busy="true"]::before {
 .finder-tip {
   margin-left: auto;
 }
+/* On a phone Find takes the screen from the top: the field stays put above the keyboard, and
+   each row is tall enough for a thumb. */
 @media (max-width: 46rem) {
   .finder {
-    margin-top: 0.75rem;
-    max-height: calc(100dvh - 1.5rem);
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
   }
-  .f-path,
   .finder-tip {
     display: none;
   }
@@ -3092,6 +3103,13 @@ button[aria-busy="true"]::before {
   .results [role="option"]:hover {
     grid-template-columns: auto minmax(0, 1fr);
     padding-block: 0.6rem;
+  }
+  .results li:not(.cmd) .f-path {
+    grid-column: 2;
+    max-width: none;
+  }
+  .results .setting .f-path {
+    grid-column: 1 / -1;
   }
 }
 @media (hover: none) {

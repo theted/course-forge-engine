@@ -1,4 +1,5 @@
 import { commandIndexPath, headingId } from "./commands.mjs";
+import { practiceHref } from "./public/practice.mjs";
 
 export const escape = (text) => {
   return String(text).replace(
@@ -191,6 +192,37 @@ const commandRows = (course) => {
     .join("");
 };
 
+// The module a lesson or task belongs to, for the words beside a Find result.
+const moduleOf = (course, path) => {
+  const lesson = /^docs\/(\d\d)-[^/]+\.md$/.exec(path)?.[1];
+  const task = taskOf(course, path);
+  return course.modules.find((m) => (task ? [...m.core, ...m.twins].includes(task) : m.docs.includes(lesson)));
+};
+
+// Sessions Find can start: what is due, then each module, lesson, task statement and domain that has
+// practice questions, and the mock exams. Only the first shows until you type for the others.
+const practiceRows = (course) => {
+  const asked = course.asked;
+  if (!asked?.total) return "";
+  const row = (href, label, count, words) =>
+    `<li class="more" data-words="${escape(`practise practice questions quiz ${words}`)}"><a role="option" href="${escape(href)}"><span class="mark blank" aria-hidden="true"></span><span class="f-title">${label}</span><span class="f-path">${count}</span></a></li>`;
+  const session = (scope, label, n, words = "") => row(practiceHref({ scope, go: true }), label, plural(n, "question"), words);
+  const lessonRows = course.modules.flatMap((m) =>
+    m.docs
+      .map((d) => course.lessons.get(d))
+      .filter((page) => asked.lessons.has(page.path))
+      .map((page) => session(`lesson:${page.path}`, `Practise lesson ${escape(page.title)}`, asked.lessons.get(page.path), `module ${m.id}`)),
+  );
+  return [
+    row(practiceHref({ kind: "missed", go: true }), "Practise what you missed or guessed", "Spaced review", "missed wrong guessed mistakes weak"),
+    ...course.modules.filter((m) => asked.modules.has(String(m.id))).map((m) => session(`module:${m.id}`, `Practise module ${escape(m.id)}: ${escape(m.title)}`, asked.modules.get(String(m.id)))),
+    ...lessonRows,
+    ...[...(course.tasks?.values() ?? [])].filter((t) => asked.tasks.has(t.id)).map((t) => session(`task:${t.id}`, `Practise task ${escape(t.id)}: ${escape(t.text)}`, asked.tasks.get(t.id), "statement objective")),
+    ...course.domains.filter((d) => asked.domains.has(d.id)).map((d) => session(`domain:${d.id}`, `Practise domain: ${escape(d.name)}`, asked.domains.get(d.id))),
+    ...course.questionMocks.map((m) => row(`/mock/${m.id}`, `Take ${escape(lowerFirst(m.title))}`, "Mock exam", "mock exam timed test")),
+  ].join("");
+};
+
 const finder = (course, view) => {
   const items = course.pages
     // A solution or start file written in Markdown is a page, but Find offers only lessons and drills.
@@ -198,24 +230,30 @@ const finder = (course, view) => {
     .map((p) => {
       const drill = taskOf(course, p.path);
       const lesson = /^docs\/\d\d-[^/]+\.md$/.test(p.path);
+      const mod = moduleOf(course, p.path);
       const glyph = drill
         ? mark(state(view, drill) + (upNext(view, drill) ? " next" : ""))
         : lesson
           ? mark("round", ` data-lesson="${escape(p.path)}"`)
           : '<span class="mark blank" aria-hidden="true"></span>';
       const status = drill ? `<span class="vh">, ${WORDS[state(view, drill)]}</span>` : "";
-      const extra = lesson && isExtraModule(course.modules.find((m) => m.docs.includes(p.path.slice(5, 7))));
-      return `<li${extra ? ' class="extra"' : ""}><a role="option" href="${escape(read(p.path))}"${drill ? ` data-task="${drill}"` : ""}>${glyph}<span class="f-title">${escape(p.title)}${status}</span><span class="f-path">${escape(p.path)}</span></a></li>`;
+      const extra = lesson && isExtraModule(mod);
+      // What the page is, in the learner's words; its file name still matches when typed.
+      const kind = drill ? (isMock(drill) ? "Mock exam" : "Drill") : lesson && mod ? "Lesson" : "Page";
+      const where = mod && kind !== "Page" ? `${kind}, module ${escape(mod.id)}` : kind;
+      return `<li${extra ? ' class="extra"' : ""} data-words="${escape(p.path)}"><a role="option" href="${escape(read(p.path))}"${drill ? ` data-task="${drill}"` : ""}>${glyph}<span class="f-title">${escape(p.title)}${status}</span><span class="f-path">${where}</span></a></li>`;
     })
     .join("");
   // Places and settings, ahead of the pages. A setting shows once you type for it.
   const next = view?.snap?.next;
   const go = (href, label, words = "") => `<li data-words="${escape(words)}"><a role="option" href="${escape(href)}"><span class="mark blank" aria-hidden="true"></span><span class="f-title">${label}</span></a></li>`;
-  const act = (what, label, words) => `<li class="setting" data-words="${escape(words)}"><button type="button" role="option" data-do="${what}"><span class="mark blank" aria-hidden="true"></span><span class="f-title">${label}</span><span class="f-path">Setting</span></button></li>`;
+  const act = (what, label, words) => `<li class="setting more" data-words="${escape(words)}"><button type="button" role="option" data-do="${what}"><span class="mark blank" aria-hidden="true"></span><span class="f-title">${label}</span><span class="f-path">Setting</span></button></li>`;
   const actions = [
     next ? go(taskHref(course, next), `Continue with ${escape(isMock(next) ? lowerFirst(taskName(course, next)) : `drill ${next}: ${taskName(course, next)}`)}`, "next up resume") : "",
-    go("/", "Course map", "home dashboard progress modules"),
-    course.practice ? go("/practice", "Practice questions", "quiz review mock exam readiness") : "",
+    // The review is a place to go every day, so it is offered before anything is typed.
+    course.asked?.total ? go(practiceHref({ kind: "due", go: true }), "Review what is due", "practise practice questions quiz spaced review today revise repeat") : "",
+    go("/", "Course map", "home dashboard progress modules today plan"),
+    course.practice ? go("/practice", "Practice questions", "practise quiz review mock exam readiness") : "",
     ...course.navLinks.map(({ path, label, section }) => go(read(path) + (section ? "#" + encodeURIComponent(section) : ""), escape(label))),
     act("theme:light", "Theme: light", "display colour color paper day"),
     act("theme:dark", "Theme: dark", "display colour color board night"),
@@ -226,16 +264,16 @@ const finder = (course, view) => {
     act("extras", "Show or hide material beyond the exam", "extras optional setting"),
     act("keys", "Keyboard shortcuts", "keys help"),
   ].join("");
-  const commands = course.commandRecords?.length
-    ? `<section class="find-group" role="group" aria-labelledby="find-commands"><h3 id="find-commands">Commands</h3><ul id="commands" class="results" role="presentation">${commandRows(course)}</ul></section>`
-    : "";
+  const group = (id, title, list, rows) => (rows ? `<section class="find-group" role="group" aria-labelledby="${id}"><h3 id="${id}">${title}</h3><ul id="${list}" class="results" role="presentation">${rows}</ul></section>` : "");
+  const commands = course.commandRecords?.length ? group("find-commands", "Commands", "commands", commandRows(course)) : "";
+  const hint = course.app.findHint ?? (course.asked?.total ? "A word, a drill number such as 03, or “practise”" : "Try a word, or a drill number such as 03");
   return `<dialog id="finder" class="finder" aria-labelledby="find-label">
-  <div class="finder-bar">${icon("search")}<label id="find-label" for="find" class="vh">Find a command, lesson or drill</label>
-  <input id="find" type="search" role="combobox" aria-expanded="true" aria-controls="finder-results" aria-autocomplete="list" placeholder="${escape(course.app.findHint ?? "Try a word, or a drill number such as 03")}" autocomplete="off" spellcheck="false" aria-describedby="find-help">
+  <div class="finder-bar">${icon("search")}<label id="find-label" for="find" class="vh">Find a command, lesson, drill or practice session</label>
+  <input id="find" type="search" role="combobox" aria-expanded="true" aria-controls="finder-results" aria-autocomplete="list" placeholder="${escape(hint)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-describedby="find-help">
   <button type="button" class="quiet" data-close>Close</button></div>
   <div id="finder-results" class="finder-results" role="listbox" aria-label="Matches">
-    <section class="find-group" role="group" aria-labelledby="find-go"><h3 id="find-go">Go to</h3><ul id="actions" class="results" role="presentation">${actions}</ul></section>
-    ${commands}<section class="find-group" role="group" aria-labelledby="find-lessons"><h3 id="find-lessons">Lessons and drills</h3><ul id="results" class="results" role="presentation">${items}</ul></section></div>
+    ${group("find-go", "Go to", "actions", actions)}
+    ${commands}${group("find-lessons", "Lessons and drills", "results", items)}${group("find-practise", "Practise", "sessions", practiceRows(course))}</div>
   <p id="empty" class="finder-empty" hidden>No match. Try another word, or a drill number such as 03.</p>
   <p id="find-help" class="finder-help"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span class="finder-tip">Words in any order; a typo or two is fine.</span></p>
   <script type="application/json" id="command-data">${JSON.stringify(course.commandRecords ?? []).replace(/</g, "\\u003c")}</script>
@@ -378,11 +416,13 @@ export const indexCourse = (catalog, config) => {
     modules: config.modules,
     drill,
     mock: (id) => mocks.get(id),
+    questionMocks: config.mocks.filter((m) => m.kind === "questions"),
     lessons,
     slug: config.slug,
     title: config.title,
     exam: config.exam,
     domains: config.domains,
+    tasks: config.tasks,
     app: config.app,
     navLinks: links(config.app.links, [["docs/81-cheat-sheet.md", "Cheat sheet"], [commandIndexPath, "Command index"], ["docs/references.md", "References"]]),
     tools: links(config.app.tools, [["docs/00-roadmap.md", "Syllabus"], ["docs/01-setup.md", "Set up your environment"], ["docs/self-check.md", "Recall questions"]]),
