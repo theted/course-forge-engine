@@ -137,6 +137,11 @@ export const startStudy = async ({
     ministrip: ministrip(course, view, id),
     states: view.snap ? taskStates(course, view) : null,
   });
+  // What Find searches inside the lessons: asked for once, when Find is first opened.
+  const inside = JSON.stringify([...catalog.sections].map(([path, sections]) => ({
+    href: catalog.link(path), title: catalog.pages.get(path).title,
+    sections: sections.map(({ id, title, extra, often, words }) => [id, title, often, words, extra ? 1 : 0]),
+  })));
   const staticFiles = new Map();
   const missingFonts = [];
   await Promise.all(
@@ -207,6 +212,7 @@ export const startStudy = async ({
         return text(403, "Same-origin requests only.");
       if (req.method === "GET" && staticFiles.has(url))
         return send(200, ...staticFiles.get(url));
+      if (req.method === "GET" && url === "/find.json") return send(200, "application/json", inside);
       // Diagrams from the manifest only. An SVG shown through <img> runs no scripts.
       if (req.method === "GET" && url.startsWith("/image/")) {
         let path;

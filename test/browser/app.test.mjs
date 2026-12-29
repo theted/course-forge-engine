@@ -117,6 +117,10 @@ test('Find ranks every kind of row together, offers practice sessions and forgiv
   // A typo still finds the lesson, and says what kind of page it is.
   await page.fill('#find', 'scirpts');
   assert.match(await active.textContent(), /20: Scripts that fail well.*Lesson, module 2/s);
+  // A word that no title has is found inside the lessons, and leads to its section.
+  await page.fill('#find', 'caller');
+  await page.waitForSelector('#inside li:not([hidden])');
+  assert.match(await active.getAttribute('href'), /^\/read\/docs\/20-shell-scripts\.md#./);
   await page.fill('#find', 'zzzz');
   assert.equal(await page.isVisible('#empty'), true);
 

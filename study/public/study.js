@@ -440,7 +440,44 @@ const finder = () => {
     const rows = [...list.children].map((li, at) => ({ li, at, record: list.id === "commands" ? commands[Number(li.dataset.i)] : rowRecord(li) }));
     return { group, list, rows, order };
   });
-  all('[role="option"]', results).forEach((row, n) => (row.id = `find-${n}`));
+  const number = () => all('[role="option"]', results).forEach((row, n) => (row.id = `find-${n}`));
+  number();
+  // The sections of the lessons, by their headings and the words in them: fetched when Find is first
+  // opened, since they are far more than all the other rows.
+  const INSIDE = 8;
+  let asked = false;
+  const lookInside = async () => {
+    if (asked) return;
+    asked = true;
+    const group = groups.find((g) => g.list.id === "inside");
+    if (!group) return;
+    try {
+      const lessons = await (await fetch("/find.json")).json();
+      group.rows = lessons.flatMap(({ href, title, sections }) =>
+        sections.map(([id, heading, often, words, extra]) => {
+          const li = document.createElement("li");
+          li.className = `more${extra ? " extra" : ""}`;
+          li.hidden = true;
+          const a = Object.assign(document.createElement("a"), { href: `${href}#${encodeURIComponent(id)}` });
+          a.setAttribute("role", "option");
+          const span = (cls, text) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
+          // The first section goes by the lesson's own title, which its row above is found by already.
+          const opening = heading === title;
+          a.append(span("mark blank", ""), span("f-title", heading), span("f-path", opening ? "Its opening" : title));
+          a.firstChild.setAttribute("aria-hidden", "true");
+          li.append(a);
+          return { li, record: { t: opening ? "" : heading, k: opening ? [] : [title], o: often, w: words } };
+        }),
+      ).map((row, at) => ({ ...row, at }));
+      group.most = INSIDE;
+      group.list.append(...group.rows.map((row) => row.li));
+      number();
+      if (dialog.open && input.value.trim()) filter();
+    } catch {
+      // Find still knows the titles; the next opening asks again.
+      asked = false;
+    }
+  };
   const rows = () => all('li:not([hidden]) > [role="option"]', results);
   // One row is always the one Enter opens. Typing stays in the field; the arrow keys and the
   // pointer move the highlight.
@@ -465,7 +502,8 @@ const finder = () => {
     const best = Math.max(0, ...groups.flatMap((g) => g.rows.map((row) => row.score)));
     let count = 0;
     for (const g of groups) {
-      const shown = g.rows.filter((row) => row.score > 0 && (!words.length || row.score >= best * 0.4));
+      let shown = g.rows.filter((row) => row.score > 0 && (!words.length || row.score >= best * 0.4));
+      if (shown.length > g.most) shown = [...shown].sort((a, b) => b.score - a.score || a.at - b.at).slice(0, g.most);
       for (const row of g.rows) row.li.hidden = !shown.includes(row);
       // Best match first; the written order breaks ties, and stands when nothing is typed.
       g.list.append(...[...g.rows].sort((a, b) => (words.length ? b.score - a.score : 0) || a.at - b.at).map((row) => row.li));
@@ -485,6 +523,7 @@ const finder = () => {
     dialog.showModal();
     input.select();
     filter();
+    lookInside();
   };
   // What a setting row does: the same controls as the Display settings panel.
   const act = (what) => {

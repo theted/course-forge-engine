@@ -280,7 +280,7 @@ const finder = (course, view) => {
   <button type="button" class="quiet" data-close>Close</button></div>
   <div id="finder-results" class="finder-results" role="listbox" aria-label="Matches">
     ${group("find-go", "Go to", "actions", actions)}
-    ${commands}${group("find-lessons", "Lessons and drills", "results", items)}${group("find-practise", "Practise", "sessions", practiceRows(course))}</div>
+    ${commands}${group("find-lessons", "Lessons and drills", "results", items)}<section class="find-group" role="group" aria-labelledby="find-inside" hidden><h3 id="find-inside">In the lessons</h3><ul id="inside" class="results" role="presentation"></ul></section>${group("find-practise", "Practise", "sessions", practiceRows(course))}</div>
   <p id="empty" class="finder-empty" hidden>No match. Try another word, or a drill number such as 03.</p>
   <p id="find-help" class="finder-help"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span class="finder-tip">Words in any order; a typo or two is fine.</span></p>
   <script type="application/json" id="command-data">${JSON.stringify(course.commandRecords ?? []).replace(/</g, "\\u003c")}</script>
