@@ -207,7 +207,7 @@ moves it back to the first. A right answer that was a guess comes back tomorrow 
 The browser and the terminal share one answer log, `~/.course-forge/<slug>/reviews.jsonl`.
 
 ```bash
-bin/course quiz              # ten questions: due ones first, then new ones, weak domains more often
+bin/course quiz              # ten questions: due ones first, then new ones, from every domain
 bin/course quiz d2 --n 20    # one domain; a task statement (2.1) or a lesson's number (21) works too
 bin/course quiz --missed     # what you missed or guessed; also --due and --new
 ```
@@ -219,6 +219,8 @@ Answer with the option's letter, and add `?` when you guessed: `b?`.
 - Every lesson ends with its own questions. `bin/course audit` warns about a lesson with fewer than three.
 - A hands-on exam has no question count, weights or pass mark; its course can have practice questions all the
   same, and the app then leaves those marks out.
+- In a mock exam, a question that is missed or skipped goes to review. One that was never opened counts as
+  wrong in the score, but isn't a miss to review.
 - A mock exam in a module's `core` counts towards finishing the course; one in its `twins` is optional.
 
 ## Working on the engine
@@ -270,8 +272,11 @@ The rules the pages follow:
   header: its bottom bar holds Check, then the verdict and Next, and the page doesn't move when the
   explanations open. On a phone, the course, practice, Find and the page's contents sit in a bar at
   the bottom edge (`--dock` is its height), which steps aside for a session or a mock exam.
-- **Nothing is lost.** A reload picks up a session or a mock exam where it was, and a lesson offers the
-  section you stopped at. An offer never moves the page by itself.
+- **Nothing is lost.** A reload goes on with a session, a mock exam offers the attempt that is under way,
+  its last report can be read again, and a lesson offers the section you stopped at. Answers from several
+  tabs are merged, and a browser that can't save says so.
+- **Find reads the lessons.** Titles come with every page; the lessons' sections and their words are in
+  `/find.json`, fetched when Find is first opened.
 - **Motion answers the learner** (a check passing, a section opening) and stops under
   `prefers-reduced-motion`.
 
