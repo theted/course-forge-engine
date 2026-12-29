@@ -141,13 +141,13 @@ const progressCommand = async (course, [sub = 'status', arg]) => {
     console.log(`Module ${m.id}  ${m.title}   ${passed}/${m.core.length}`);
     for (const id of [...m.core, ...m.twins]) {
       const rec = snap.records[id];
-      const label = `${taskTitle(course, id)}${m.twins.includes(id) ? ' (optional twin)' : ''}`;
+      const label = `${taskTitle(course, id)}${m.twins.includes(id) ? (id.startsWith('mock-') ? ' (optional)' : ' (optional twin)') : ''}`;
       console.log(`  ${MARK[rec?.status] ?? '[ ]'} ${id.padEnd(7)} ${label.padEnd(46)} ${rec ? `${rec.date} (${rec.env})` : ''}`.trimEnd());
     }
   }
   console.log('');
   console.log('[x] passed   [~] nothing failed, but some checks were skipped on that machine   [ ] to do');
-  console.log(`${snap.done} of ${snap.total} core drills and mock exams passed (optional twins not counted).`);
+  console.log(`${snap.done} of ${snap.total} core drills and mock exams passed (optional ones not counted).`);
   console.log('');
   await nextStep(course, snap);
   return 0;

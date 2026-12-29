@@ -121,11 +121,14 @@ const ring = (view) => {
     <span class="ring-figure" aria-hidden="true"><span class="ring-num">${shown}<span class="ring-pct">%</span></span></span></figure>`;
 };
 
+// A twin repeats a drill on a new case; a mock listed among the twins is one more exam to sit.
+const optional = (id) => (isMock(id) ? "optional" : "optional twin");
+
 const taskItem = (course, view, { id, twin }, { here = false, compact = false } = {}) => {
   const st = state(view, id);
   const next = upNext(view, id);
   const rec = view?.snap?.records[id];
-  const words = `${WORDS[st]}${next ? ", up next" : ""}${twin ? ", optional twin" : ""}`;
+  const words = `${WORDS[st]}${next ? ", up next" : ""}${twin ? `, ${optional(id)}` : ""}`;
   const when =
     st === "pass" || st === "partial"
       ? `${st === "pass" ? "Passed" : "Partial"} ${date(rec.date)}`
@@ -148,7 +151,7 @@ const strip = (course, view) => {
       const cells = tasks
         .map(({ id, twin }) => {
           const st = state(view, id);
-          const words = `${WORDS[st]}${upNext(view, id) ? ", up next" : ""}${twin ? ", optional twin" : ""}`;
+          const words = `${WORDS[st]}${upNext(view, id) ? ", up next" : ""}${twin ? `, ${optional(id)}` : ""}`;
           return `<li class="cell ${st}${twin ? " twin" : ""}${upNext(view, id) ? " next" : ""}" data-task="${escape(id)}"><a href="${escape(taskHref(course, id))}"><span class="cell-id" aria-hidden="true">${escape(shortId(id))}</span><span class="vh">${escape(taskLabel(course, id))}: ${words}</span></a></li>`;
         })
         .join("");
@@ -488,7 +491,7 @@ export const dashboard = (course, view, { can = () => false, practice = "" } = {
   const twins = course.modules.some((m) => m.twins.length);
   const legend = `<ul class="legend" aria-label="Legend">
     <li>${mark("pass")}Passed</li><li>${mark("partial")}Partial pass</li><li>${mark("none")}Not passed yet</li>
-    <li>${mark("none next")}Up next</li>${twins ? `<li><span class="mark none twin" aria-hidden="true"></span>Optional twin, not counted in the ${snap?.total ?? "core"}</li>` : ""}</ul>`;
+    <li>${mark("none next")}Up next</li>${twins ? `<li><span class="mark none twin" aria-hidden="true"></span>${course.modules.some((m) => m.twins.some(isMock)) ? "Optional" : "Optional twin"}, not counted in the ${snap?.total ?? "core"}</li>` : ""}</ul>`;
   const hero = `<section class="hero" id="progress" aria-labelledby="progress-title"><div class="hero-top">${snap ? ring({ ...view, core }) : ""}<div class="hero-text">
     <h1 id="progress-title">${escape(headline(course, { ...view, firstCore: course.modules.flatMap((m) => m.core)[0] }))}</h1>
     ${issue ? `<p class="issue" role="status">${escape(issue)}</p>` : `<p class="pace" data-exam-pace hidden></p>`}${snap?.warning ? `<p class="issue" role="status">${escape(snap.warning)}</p>` : ""}</div>${
@@ -616,7 +619,7 @@ export const statusPlate = (course, view, id, { can = () => false, minutes = nul
       : "";
   return `<section class="plate ${st}${next ? " next" : ""}" id="plate" data-plate="${escape(id)}" aria-labelledby="plate-title"><span class="plate-mark">${mark(st + (next ? " next" : ""))}</span>
     <div class="plate-body"><h2 id="plate-title" class="plate-title">${title}</h2><p class="plate-text">${text}</p>
-    ${twin ? `<p class="plate-note">Optional twin: it doesn't count toward the ${view.snap?.total ?? "core"} core tasks or change your next step.</p>` : ""}${
+    ${twin ? `<p class="plate-note">${isMock(id) ? "Optional mock exam" : "Optional twin"}: it doesn't count toward the ${view.snap?.total ?? "core"} core tasks or change your next step.</p>` : ""}${
       st === "unknown" ? "" : runRow(course, id, st, opts, { before: onward, extra: questionsMock(course, id) ? takeMock(course, id) : timerButton(course, id, minutes) })
     }${elsewhere}</div>${st === "pass" ? '<span class="stamp" aria-hidden="true">Passed</span>' : ""}</section>`;
 };

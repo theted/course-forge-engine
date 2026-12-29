@@ -205,6 +205,7 @@ out.blocked;   // true when a hook blocked it (exit 2, or permissionDecision "de
 ```bash
 npm ci
 npm test               # the unit tests
+npm run test:browser   # the study app in a real Chrome (skipped when none is installed)
 npm run demo           # the demo course's audit and selftest, against this checkout
 npm run demo:study     # the demo course's study app, served from this checkout
 ```
