@@ -8,6 +8,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { DomUtils as dom, parseDocument } from 'htmlparser2';
 import { detectEnvironment, startStudy } from '../study/server.mjs';
+import { practiceIndex } from '../study/views.mjs';
 import { demoCourse, ENGINE, git } from './helpers.mjs';
 
 const WELCOME = 'demo_welcome=1';
@@ -186,6 +187,17 @@ test('Find offers lessons and drills, never a solution written in Markdown, whic
   assert.ok(offered.some(h => h.startsWith('/read/docs/')), 'lessons are offered');
   assert.ok(!offered.some(h => h.includes('/solutions/')), 'no solution is offered');
   assert.equal((await fetch(app.origin + '/read/drills/solutions/01/files/NOTES.md', { headers: { cookie: WELCOME } })).status, 200);
+});
+
+test('the practice index counts the practice pool by lesson, module, task and domain', () => {
+  const course = { modules: [{ id: 1, docs: ['10'] }, { id: 2, docs: ['20'] }], lessons: new Map([['10', { path: 'docs/10-a.md' }], ['20', { path: 'docs/20-b.md' }]]) };
+  const q = (lesson, task, domain, pool = 'practice') => ({ lesson, task, domain, pool });
+  const asked = practiceIndex(course, [q('docs/10-a.md', '1.1', 'd1'), q('docs/10-a.md#part', '1.2', 'd1'), q('docs/20-b.md', '2.1', 'd2'), q('docs/20-b.md', '2.1', 'd2', 'mock'), q(undefined, '2.1', 'd2')]);
+  assert.equal(asked.total, 4, 'a mock keeps its questions to itself');
+  assert.deepEqual([...asked.lessons], [['docs/10-a.md', 2], ['docs/20-b.md', 1]]);
+  assert.deepEqual([...asked.modules], [['1', 2], ['2', 1]]);
+  assert.deepEqual([...asked.tasks], [['1.1', 1], ['1.2', 1], ['2.1', 2]]);
+  assert.deepEqual([...asked.domains], [['d1', 2], ['d2', 2]]);
 });
 
 test('fonts are found where a course installs the engine: npm hoists them beside it', async t => {

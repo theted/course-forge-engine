@@ -325,6 +325,26 @@ export const taskOf = (course, path) => {
   return mk && course.mock(mk) ? mk : null;
 };
 
+/**
+ * How many practice questions each lesson, module, task statement and domain has: the places a
+ * session can be started from. The server sets it as course.asked once the bank is read.
+ */
+export const practiceIndex = (course, questions) => {
+  const moduleOfLesson = new Map(course.modules.flatMap((m) => m.docs.map((d) => [course.lessons.get(d)?.path, String(m.id)])));
+  const asked = { total: 0, lessons: new Map(), modules: new Map(), tasks: new Map(), domains: new Map() };
+  const count = (map, key) => key !== null && key !== undefined && map.set(key, (map.get(key) ?? 0) + 1);
+  for (const q of questions) {
+    if (q.pool !== "practice") continue;
+    const lesson = q.lesson?.split("#")[0] ?? null;
+    asked.total++;
+    count(asked.lessons, lesson);
+    count(asked.modules, moduleOfLesson.get(lesson));
+    count(asked.tasks, q.task);
+    count(asked.domains, q.domain);
+  }
+  return asked;
+};
+
 /** Joins the rendered catalog with course.yaml. Fails at startup rather than dropping a listed task. */
 export const indexCourse = (catalog, config) => {
   const pages = Array.from(catalog.pages.values());
