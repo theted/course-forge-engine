@@ -1285,7 +1285,8 @@ const sideMenu = () => {
       backdrop.remove();
       panel.removeAttribute("role");
       panel.removeAttribute("aria-modal");
-      opener?.focus({ preventScroll: true });
+      // Opened by its key, the sheet has no opener on a screen that hides the header's button.
+      [opener, ...openers].find((b) => b?.getClientRects().length)?.focus({ preventScroll: true });
     }
     paint();
   };

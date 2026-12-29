@@ -101,6 +101,7 @@ export const practicePage = (course, config, data, { readOnly = false } = {}) =>
   return `<div class="page practice-page">
   <div class="page-head">${crumb}<h1>Practice questions</h1>
     <p class="lede">A few questions at a time, the ones you need most first. A miss comes back tomorrow; a right answer comes back later each time.</p></div>
+  ${noscript}
   <div class="practice" data-practice>
     <div class="practice-main">
       <p class="notice" data-practice-note role="status" hidden></p>
@@ -128,7 +129,6 @@ export const practicePage = (course, config, data, { readOnly = false } = {}) =>
         <p class="io-help">Move your answers between browsers or machines: export here, then import there${readOnly ? "" : ", or run <code>bin/course reviews import FILE</code>"}.</p></section>
     </div>
   </div>
-  ${noscript}
   ${jsonScript("bank", data)}
 </div>`;
 };
@@ -143,6 +143,7 @@ export const mockPage = (course, config, mock, form, data, { readOnly = false, p
     ? "A pass here is kept in this browser only: the public copy has no progress record."
     : "A passing score is recorded in your progress, like a passed drill.";
   return `<div class="page mock-page">${head}
+  ${noscript}
   <div class="mock" data-mock="${escape(mock.id)}" data-minutes="${form.minutes}" data-local="${readOnly ? "0" : "1"}">
     <section class="mock-intro" data-mock-intro>
       <p class="lede">${form.items.length} questions in ${form.minutes} minutes, drawn from questions held out of practice and weighted like the exam. The pass mark is ${escape(mark)}.</p>
@@ -171,7 +172,6 @@ export const mockPage = (course, config, mock, form, data, { readOnly = false, p
     <section class="mock-report" data-mock-report hidden tabindex="-1" aria-labelledby="report-title"></section>
   </div>
   ${readOnly ? "" : runConsole}
-  ${noscript}
   ${jsonScript("bank", data)}
 </div>`;
 };

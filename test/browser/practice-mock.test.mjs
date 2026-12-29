@@ -187,6 +187,14 @@ test('one attempt in two tabs: the answers of both are kept, and it is scored on
   assert.equal((await kept(page, 'cf.demo.mocks')).length, 1);
 });
 
+test('the answer sheet keeps the keyboard in the question it opens', { skip }, async t => {
+  const { page } = await begin(t);
+  await page.focus('[data-go="3"]');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.textContent('[data-mock-pos]'), 'Question 4 of 5');
+  assert.equal(await page.evaluate(() => document.activeElement.matches('[data-card]')), true);
+});
+
 test('a double-click on Finish does not skip the question whether to score open questions', { skip }, async t => {
   const { page } = await begin(t);
   await choose(page);

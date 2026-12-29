@@ -152,7 +152,14 @@ const start = (bank) => {
   const unsaved = () => {
     if ($("[data-unsaved]")) return;
     const way = bank.save ? "Your answers still go to the log on this machine, but a session or mock exam can't be picked up after a reload." : "Finish what you are doing without leaving this page, then export your answers from the practice page.";
-    $("main").prepend(el("p", { class: "notice unsaved", role: "alert", "data-unsaved": true, text: `This browser can't save (its storage is full or blocked). ${way}` }));
+    const seen = el("button", { type: "button", class: "secondary", text: "Got it" });
+    const box = el("div", { class: "notice unsaved new", role: "alert", "data-unsaved": true }, el("p", { text: `This browser can't save (its storage is full or blocked). ${way}` }), seen);
+    seen.addEventListener("click", () => {
+      box.classList.remove("new");
+      seen.remove();
+      $(".practice.in-session [data-card], .mock.running [data-card]")?.focus({ preventScroll: true });
+    });
+    $("main").prepend(box);
     addEventListener("beforeunload", (e) => {
       if (busy) e.preventDefault();
     });
@@ -677,7 +684,8 @@ const start = (bank) => {
       const items = ids ? shuffle(ids.map((id) => byId.get(id)).filter(Boolean)) : practiceSet(reviewPool(questions, st), st, { count, kind, filter: (q) => inScope(scope, q) });
       if (!items.length) {
         const where = scope ? ` in ${scopeName(scope)}` : "";
-        return say({ due: `Nothing is due for review${where} right now.`, missed: `Nothing to win back${where}: you got each one right on the last try.`, new: `You have seen every question${where}.` }[kind] ?? "No questions match.");
+        const met = questions.some((q) => st.get(q.id).seen && inScope(scope, q));
+        return say({ due: `Nothing is due for review${where} right now.`, missed: met ? `Nothing to win back${where}: you got each one right on the last try.` : `Nothing to win back${where} yet: you have not answered any questions${scope ? " there" : ""}.`, new: `You have seen every question${where}.` }[kind] ?? "No questions match.");
       }
       enter({ items, results: [], seed: crypto.randomUUID().slice(0, 8), ask: { scope, kind, count, ...(ids ? { ids } : {}), ...(label ? { label } : {}) }, t0: Date.now() });
     };
@@ -1245,7 +1253,9 @@ const start = (bank) => {
     });
     grid.addEventListener("click", (e) => {
       const b = e.target.closest("[data-go]");
-      if (b) show(Number(b.dataset.go));
+      if (!b) return;
+      show(Number(b.dataset.go));
+      sheet.focus({ preventScroll: true });
     });
     const move = (step) => {
       const to = run.at + step;

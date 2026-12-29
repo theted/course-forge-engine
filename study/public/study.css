@@ -996,7 +996,9 @@ button[aria-busy="true"] {
   }
 }
 @media (max-width: 62rem) {
-  .brand-name {
+  /* The count in words stays; the pages of the course need the room more than the picture does. */
+  .brand-name,
+  .ministrip .mcells {
     display: none;
   }
 }
@@ -1024,9 +1026,6 @@ button[aria-busy="true"] {
   }
   .ministrip + .tools {
     margin-left: 0;
-  }
-  .ministrip .mcells {
-    display: none;
   }
   .mexam {
     display: inline;
@@ -1889,6 +1888,13 @@ li.plain {
   }
 }
 @media (max-width: 56rem) {
+  .course.asks {
+    --map-cols: 2.2rem minmax(6rem, 1.2fr) 6.6rem 7.4rem minmax(6rem, 1fr) 1.1rem;
+  }
+  .map-heads,
+  .mod summary {
+    column-gap: 0.7rem;
+  }
   .cols {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3290,7 +3296,8 @@ button[aria-busy="true"]::before {
   position: fixed;
   z-index: 40;
   right: clamp(0.75rem, 2vw, 1.5rem);
-  bottom: clamp(0.75rem, 2vw, 1.5rem);
+  /* Above the phone's bar. */
+  bottom: calc(var(--dock) + clamp(0.75rem, 2vw, 1.5rem));
   display: grid;
   grid-template-columns: auto auto auto;
   align-items: center;
@@ -3302,6 +3309,10 @@ button[aria-busy="true"]::before {
   color: var(--ink);
   box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.55);
   font-size: 0.9rem;
+}
+/* The bottom edge belongs to the question's own buttons; the timer runs on and returns afterwards. */
+body:has(.practice.in-session, [data-mock-run]:not([hidden])) .timer-pill {
+  display: none;
 }
 .t-task {
   font-weight: 650;
@@ -3992,7 +4003,8 @@ button[aria-busy="true"]::before {
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
+    /* None at all: with a very short one, a script that measures the page still sees the old layout. */
+    transition: none !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;

@@ -279,6 +279,58 @@ test('a reload goes on with the session: the same questions, place and order of 
   assert.equal(await page.evaluate(() => localStorage.getItem('cf.demo.session')), null);
 });
 
+/** Every width and text size in which the page would have to be scrolled sideways. */
+const tooWide = async page => {
+  const bad = [];
+  for (const size of ['', 'large']) {
+    await page.evaluate(s => (s ? (document.documentElement.dataset.text = s) : delete document.documentElement.dataset.text), size);
+    for (const width of [320, 360, 390, 600, 740, 768, 800, 900, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const need = await page.evaluate(() => document.documentElement.scrollWidth);
+      if (need > width) bad.push(`${width} ${size}: ${need}`);
+    }
+  }
+  return bad;
+};
+
+test('the course page, practice and a mock fit every width, with larger text too', { skip }, async t => {
+  const { page } = await openPage(t, '/', { ...STILL, events: [answered('d1-enum', 2)] });
+  for (const path of ['/', '/practice', '/mock/mock-b', '/practice?go=1&count=5']) {
+    await page.goto(new URL(path, page.url()).href);
+    assert.deepEqual(await tooWide(page), [], path);
+  }
+});
+
+test('without motion a question opens under the header, and an option chosen by its key is in view', { skip }, async t => {
+  const { page } = await openPage(t, '/practice?go=1&count=5', { ...STILL, viewport: { width: 1024, height: 480 } });
+  await page.waitForSelector('[data-live] .option');
+  const clear = selector => page.$eval(selector, node => {
+    const box = node.getBoundingClientRect();
+    return [box.top >= document.querySelector('.site').getBoundingClientRect().bottom - 1, box.bottom <= document.querySelector('.q-actions').getBoundingClientRect().top + 1];
+  });
+  assert.equal((await clear('.session-bar'))[0], true);
+  for (const key of ['c', 'a']) {
+    await page.keyboard.press(key);
+    assert.deepEqual(await clear('[data-live] .option:has(input:checked) .option-key'), [true, true], `option ${key}`);
+  }
+});
+
+test('a running drill timer stays off the buttons of a session and of the phone\'s bar', { skip }, async t => {
+  const { page } = await openPage(t, '/practice', { ...STILL, ...PHONE });
+  // The pill as the timer draws it.
+  await page.evaluate(() => {
+    const pill = document.createElement('aside');
+    pill.className = 'timer-pill';
+    pill.textContent = 'Drill 01 03:12';
+    document.body.append(pill);
+  });
+  const [pill, bar] = await page.evaluate(() => ['.timer-pill', '.dock'].map(s => document.querySelector(s).getBoundingClientRect().toJSON()));
+  assert.equal(pill.bottom <= bar.top, true);
+  await page.click('[data-choices] [data-main]');
+  await page.waitForSelector('[data-live] .option');
+  assert.equal(await page.isVisible('.timer-pill'), false);
+});
+
 test('a double-click on Check answer leaves the explanation up', { skip }, async t => {
   const { page } = await openPage(t, '/practice?count=5&go=1', STILL);
   await page.waitForSelector('[data-live] .option');
@@ -322,7 +374,9 @@ test('a browser that cannot save says so, and it stays said', { skip }, async t 
   await page.click('[data-choices] [data-main]');
   await page.waitForSelector('[data-live] .option');
   await answer(page);
-  assert.equal(await page.isVisible('[data-unsaved]'), true);
+  // In sight during the session, over everything, until it is read.
+  assert.equal(await inWindow(page, '[data-unsaved]'), true);
+  await page.click('[data-unsaved] button');
   await page.click('.session-bar button');
   await page.click('[data-leave]');
   assert.match(await page.textContent('[data-unsaved]'), /This browser can't save/);

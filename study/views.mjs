@@ -433,6 +433,7 @@ export const indexCourse = (catalog, config) => {
   return {
     pages,
     has,
+    hasSection: catalog.hasSection,
     modules: config.modules,
     drill,
     mock: (id) => mocks.get(id),
@@ -951,10 +952,12 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
           : ""
       }<p class="rail-back"><a href="/#module-${escape(mod.id)}">Course map</a></p></nav></details>`
     : "";
+  // The module's own part of the reading list, or the list itself where it has none.
+  const further = mod ? headingId(`Module ${mod.id}: ${mod.title}`) : "";
   const related =
     id && mod
       ? `<nav class="related" aria-label="Related reading"><p class="rail-sub">Related reading</p>
-    <ul class="lessons">${mod.docs.map((d) => lessonItem(course.lessons.get(d))).join("")}${course.has("docs/references.md") ? `<li class="plain">${anchor("docs/references.md", "Manuals and further reading", headingId(`Module ${mod.id}: ${mod.title}`))}</li>` : ""}</ul></nav>`
+    <ul class="lessons">${mod.docs.map((d) => lessonItem(course.lessons.get(d))).join("")}${course.has("docs/references.md") ? `<li class="plain">${anchor("docs/references.md", "Manuals and further reading", course.hasSection("docs/references.md", further) ? further : "")}</li>` : ""}</ul></nav>`
       : "";
   const toc =
     sections.length >= 2

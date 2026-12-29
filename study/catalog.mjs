@@ -468,6 +468,8 @@ export const createCatalog = async (root, course = null) => {
     data,
     commands,
     commandRecords: searchRecords(commands),
+    /** Whether a page has a heading with this id. */
+    hasSection: (path, id) => documents.get(path)?.ids.has(id) ?? false,
     /** Lesson path → its sections, each {id, title, extra, often, words}. */
     sections,
     render(path) {

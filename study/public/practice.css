@@ -15,6 +15,7 @@
 }
 .practice {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2.5rem clamp(2rem, 5vw, 4rem);
   margin-top: 1.6rem;
 }
@@ -26,6 +27,26 @@
 }
 .practice-main > .notice {
   margin: 0 0 -1rem;
+}
+/* What you do here isn't being kept: over everything until you have seen it, then a line on the page. */
+.unsaved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1.5rem;
+}
+.unsaved p {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+.unsaved.new {
+  position: fixed;
+  z-index: 60;
+  inset: 0 0 auto;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.55);
 }
 
 /* Up next: the one loud thing here. A real count, a phrase, one button. */
@@ -163,6 +184,27 @@
 .choice:hover .choice-go {
   border-color: var(--ink);
   translate: 3px 0;
+}
+
+/* Two rows of controls that know their own width, so larger text wraps them too. */
+.where-head,
+.where-take {
+  container-type: inline-size;
+}
+@container (max-width: 25rem) {
+  .where-head .seg {
+    display: grid;
+    width: 100%;
+    gap: 0.2rem;
+  }
+  .where-head .seg span {
+    padding-inline: 0.3rem;
+    white-space: normal;
+  }
+  .where-take .seg-row {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 /* Where you stand: readiness you can press. Known is solid, missed is hatched, not seen is
@@ -905,6 +947,8 @@ main:has(.mock.running) {
   cursor: pointer;
 }
 .option input {
+  /* Chosen by key, it comes into view between the bar above the sheet and the buttons below. */
+  scroll-margin-block: calc(var(--dock-top, 4.5rem) + 0.5rem) 10rem;
   position: absolute;
   inset: 0;
   width: 100%;
@@ -997,7 +1041,7 @@ main:has(.mock.running) {
 }
 .option.struck .option-key {
   border-style: dashed;
-  color: var(--rule-strong);
+  color: var(--ink-2);
 }
 /* After the answer: the reason sits under each option, tagged with a shape and a word. */
 .option .why {
@@ -1896,5 +1940,30 @@ main:has(.mock.running) {
   .quiz-card {
     border-color: #999;
     background: none;
+  }
+}
+
+/* ---------- Colours chosen by the system (Windows high contrast) ---------- */
+/* What was said with a background or a shadow is said with a line; the small marks keep their own colours. */
+@media (forced-colors: active) {
+  .option:has(input:checked),
+  .seg input:checked + span {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+  .option.is-correct:has(input) {
+    outline: 3px solid CanvasText;
+    outline-offset: -3px;
+  }
+  .option.is-wrong:has(input) {
+    outline: 3px dashed CanvasText;
+    outline-offset: -3px;
+  }
+  :is(.pip, .mark, .meter, .mock-drain, .verdict-mark),
+  .key::before,
+  .qcell.answered,
+  .qcell.flagged::after,
+  .why-tag::before {
+    forced-color-adjust: none;
   }
 }
