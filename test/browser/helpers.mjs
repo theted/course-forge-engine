@@ -28,7 +28,8 @@ export const openPage = async (t, path = '/', { edit = null, events = [], ...con
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...context });
   const page = await ctx.newPage();
   const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
+  // Leaving a page during its view transition makes the browser report the cancelled transition: not our error.
+  page.on('pageerror', e => { if (!/transition/i.test(e.message)) errors.push(e.message); });
   t.after(async () => {
     await ctx.close();
     await app.close();

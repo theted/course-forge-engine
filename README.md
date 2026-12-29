@@ -200,6 +200,27 @@ const out = await simulatePreToolUse(settings, { tool_name: 'Bash', tool_input: 
 out.blocked;   // true when a hook blocked it (exit 2, or permissionDecision "deny")
 ```
 
+## Practice questions
+
+A question is due when its review comes round: a right answer moves it a box up (1, 3, 7, then 16 days), a miss
+moves it back to the first. A right answer that was a guess comes back tomorrow too, and doesn't count as known.
+The browser and the terminal share one answer log, `~/.course-forge/<slug>/reviews.jsonl`.
+
+```bash
+bin/course quiz              # ten questions: due ones first, then new ones, weak domains more often
+bin/course quiz d2 --n 20    # one domain; a task statement (2.1) or a lesson's number (21) works too
+bin/course quiz --missed     # what you missed or guessed; also --due and --new
+```
+
+Answer with the option's letter, and add `?` when you guessed: `b?`.
+
+- `/practice?lesson=docs/21-x.md&kind=due&count=10&go=1` opens a session in the study app (`practiceHref()` in
+  `study/public/practice.mjs` builds these links). Scopes: `domain:d1`, `task:1.1`, `module:2`, `lesson:…`.
+- Every lesson ends with its own questions. `bin/course audit` warns about a lesson with fewer than three.
+- A hands-on exam has no question count, weights or pass mark; its course can have practice questions all the
+  same, and the app then leaves those marks out.
+- A mock exam in a module's `core` counts towards finishing the course; one in its `twins` is optional.
+
 ## Working on the engine
 
 ```bash
@@ -210,7 +231,8 @@ npm run demo           # the demo course's audit and selftest, against this chec
 npm run demo:study     # the demo course's study app, served from this checkout
 ```
 
-CI (`.github/workflows/engine.yml`) runs the tests and the demo on every push.
+CI (`.github/workflows/engine.yml`) runs the tests and the demo on every push, and tags a new version
+on `main` (see Releasing).
 
 To see a change in a real course while you work, link this checkout into it from the forge:
 `bin/forge dev <course-dir>` (and `bin/forge dev <course-dir> --off` to go back to its pinned tag).
@@ -286,7 +308,8 @@ courses depend on; change them on purpose when the markup changes.
 
 1. Bump `version` in `package.json` (semver: a change courses must adapt to is a minor bump while
    we're on 0.x), and add a migration in `migrations/` if courses need editing.
-2. Commit, then tag and push: `git tag v0.4.1 && git push && git push --tags`.
+2. Merge to `main`. When the tests pass there, CI tags the commit with that version (`v0.7.0`); a version
+   that already has a tag is left alone.
 3. In the forge: `bin/forge status` shows which courses are behind; `bin/forge sync <course-dir>`
    moves one to the newest tag, runs the migrations, then its audit and selftest.
 
