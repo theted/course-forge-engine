@@ -1288,6 +1288,14 @@ main:has(.mock.running) {
   font-size: 0.86rem;
   color: var(--ink-2);
 }
+/* Folded, a question is three lines of itself at most, however narrow the screen. */
+.missed-stem {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
 /* Open, the whole question is right below: the excerpt would only say it twice. */
 .missed-q[open] > summary .missed-stem {
   display: none;
@@ -1761,6 +1769,13 @@ main:has(.mock.running) {
   }
   .end-actions .tail {
     display: none;
+  }
+  /* A folded question keeps the row's width for its words; what happened to it goes underneath. */
+  .missed-q > summary {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .missed-q > summary .missed-tag {
+    grid-column: 2;
   }
   /* A long line of code wraps here: scrolling a block sideways inside a page that scrolls is worse. */
   .stem pre,
