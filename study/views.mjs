@@ -185,7 +185,7 @@ export const ministrip = (course, view, here) => {
     )
     .join("");
   const { done, total } = view.snap;
-  return `<a class="ministrip" href="/#progress"><span class="mcells" aria-hidden="true">${groups}</span><span class="mcount"><span aria-hidden="true">${done}/${total}</span><span class="vh">Course progress: ${done} of ${total} core drills and mock exams passed</span></span><span class="mexam" data-header-exam hidden></span></a>`;
+  return `<a class="ministrip" href="/#progress"><span class="mcells" aria-hidden="true">${groups}</span><span class="mcount"><span aria-hidden="true">${done} <span class="mof">of</span> ${total}</span><span class="vh">Course progress: ${done} of ${total} core drills and mock exams passed</span></span><span class="mexam" data-header-exam hidden></span></a>`;
 };
 
 const commandRows = (course) => {
@@ -292,6 +292,11 @@ const ICONS = {
   search: '<circle cx="8.6" cy="8.6" r="5.4"/><path d="m12.7 12.7 4.3 4.3"/>',
   view: '<path d="M3 6h7M14.5 6H17M3 14h2.5M10 14h7"/><circle cx="12.2" cy="6" r="2.2"/><circle cx="7.8" cy="14" r="2.2"/>',
   menu: '<rect x="2.5" y="3.5" width="15" height="13" rx="2.2"/><path d="M7.5 3.5v13"/>',
+  // The course line: slots in a row, the first one passed.
+  course: '<rect x="2.5" y="4" width="4.2" height="12" rx="1.2"/><rect x="7.9" y="4" width="4.2" height="12" rx="1.2"/><rect x="13.3" y="4" width="4.2" height="12" rx="1.2"/><path d="m3.7 10.2 1 1 1.3-1.8"/>',
+  // A question card, answered, with the next one behind it.
+  practise: '<rect x="2.5" y="5.5" width="11.5" height="11.5" rx="2.2"/><path d="m5.6 11.4 2.1 2.1 3.4-4.3"/><path d="M6.5 3h8.8a2.2 2.2 0 0 1 2.2 2.2v8.3"/>',
+  contents: '<path d="M7.5 5h9.5M7.5 10h9.5M7.5 15h6.5"/><path d="M3.3 5h.4M3.3 10h.4M3.3 15h.4"/>',
 };
 const icon = (name) => `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
 const choice = (name, legend, options, checked) =>
@@ -329,13 +334,20 @@ export const layout = (
   body,
   { csrf = "", source = "", page = "", course = null, view = null, here = null, home = false, extras = false, environment = "all", scripts = [] } = {},
 ) => {
+  const onPractice = page === "practice" || page.startsWith("mock/");
   const nav = (href, label, current) => `<a href="${escape(href)}"${current ? ' aria-current="page"' : ""}>${escape(label)}</a>`;
   const links = course
     ? nav("/", "Course", home && title !== "Start here") +
-      (course.practice ? nav("/practice", "Practice", page === "practice" || page.startsWith("mock/")) : "") +
+      (course.practice ? nav("/practice", "Practice", onPractice) : "") +
       course.navLinks.map(({ path, label, section }) => nav(read(path) + (section ? "#" + encodeURIComponent(section) : ""), label, path === page)).join("")
     : "";
   const code = course?.exam.code ?? "Course";
+  // On a phone the places you go most sit under the thumb: the course, practice, Find, and this
+  // page's contents. The bar steps aside while you read down a page (study.js).
+  const dockLink = (href, name, label, current) => `<a href="${href}"${current ? ' aria-current="page"' : ""}>${icon(name)}<span>${label}</span></a>`;
+  const dock = course
+    ? `<nav class="dock" aria-label="Quick links" data-dock>${dockLink("/", "course", "Course", home && title !== "Start here")}${course.practice ? dockLink("/practice", "practise", "Practise", onPractice) : ""}<button type="button" data-find hidden aria-haspopup="dialog" aria-controls="finder">${icon("search")}<span>Find</span></button><button type="button" data-contents hidden aria-expanded="false" aria-controls="side-menu">${icon("contents")}<span>Contents</span></button></nav>`
+    : "";
   const chrome = course
     ? `<nav class="primary" aria-label="Course pages">${links}</nav>${home ? "" : ministrip(course, view, here)}<div class="tools"><button type="button" class="find-open" data-find hidden aria-haspopup="dialog" aria-controls="finder">${icon("search")}<span class="find-word">Find</span><kbd>/</kbd></button><button type="button" class="icon-btn rail-toggle" data-rail-toggle hidden aria-pressed="true" aria-controls="side-menu" aria-label="Side menu" title="Show or hide the side menu (m)">${icon("menu")}</button><button type="button" class="icon-btn view-open" popovertarget="view" aria-label="Display settings" title="Display settings">${icon("view")}</button></div>`
     : "";
@@ -353,7 +365,7 @@ export const layout = (
 <header class="site"><div class="bar"><a class="brand" href="/"><span class="brand-code">${escape(code)}</span> <span class="brand-name">study guide</span></a>${chrome}</div></header>
 ${course ? viewPanel(course, extras) : ""}<main id="content">${body}</main>
 <footer class="site-foot"><p>Study companion for independent ${escape(course?.exam.name ?? code)} practice.${source ? ` Drill progress from <strong>${escape(source)}</strong>; lesson read marks stay in this browser.` : ""}</p>${course ? `<p class="foot-links"><a href="/start">Start here</a><button type="button" class="linkish" data-keys hidden>Keyboard shortcuts <kbd>?</kbd></button></p>` : ""}</footer>
-${course ? finder(course, view) + keysDialog : ""}</body></html>`;
+${dock}${course ? finder(course, view) + keysDialog : ""}</body></html>`;
 };
 
 /** A page that isn't in the course: says so, and offers the two ways back. */
@@ -931,7 +943,7 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
           .map(([hid, text, extra]) => `<li${extra || isExtraModule(mod) ? ' class="extra"' : ""}><a href="#${escape(encodeURIComponent(hid))}">${text}</a></li>`)
           .join("")}</ul></nav>`
       : "";
-  const rail = moduleNav || related || toc ? `<aside class="rail" id="side-menu">${moduleNav || related ? `<div class="rail-main">${moduleNav}${related}</div>` : ""}${toc}</aside>` : "";
+  const rail = moduleNav || related || toc ? `<aside class="rail" id="side-menu" aria-label="Contents"><p class="sheet-head"><span>Contents</span><button type="button" class="quiet" data-sheet-close>Close</button></p>${moduleNav || related ? `<div class="rail-main">${moduleNav}${related}</div>` : ""}${toc}</aside>` : "";
 
   const command = id ? cliCheck(course, id) : "";
   const workDir = id && !isMock(id) ? `work/${id}/` : "";

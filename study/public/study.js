@@ -603,17 +603,13 @@ const codeTools = () => {
   }
 };
 
-// The module list is always open beside the page on wide screens and folded above it on narrow ones.
+// The module list is a fold only without scripts. With them it is always open: beside the page on
+// wide screens, and in the Contents sheet on narrow ones.
 const rail = () => {
   const nav = document.querySelector(".module-nav");
   if (!nav) return;
-  const wide = matchMedia("(min-width: 64rem)");
-  const fit = () => (nav.open = wide.matches);
-  fit();
-  wide.addEventListener("change", fit);
-  nav.querySelector("summary").addEventListener("click", (e) => {
-    if (wide.matches) e.preventDefault();
-  });
+  nav.open = true;
+  nav.querySelector("summary").addEventListener("click", (e) => e.preventDefault());
 };
 
 // "On this page" shows where you are: the section being read is marked, and the ones above it
@@ -1169,28 +1165,94 @@ const headerExam = () => {
   const now = new Date();
   const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
   if (days < 0) return;
-  el.textContent = days === 0 ? "Exam day" : days === 1 ? "Exam tomorrow" : `${days} days to exam`;
+  if (days <= 1) el.textContent = days === 0 ? "Exam day" : "Exam tomorrow";
+  else el.replaceChildren(`${days} days`, span("mexam-more", " to exam"));
   el.hidden = false;
 };
 headerExam();
 
-// The lesson's side menu can slide away, and the reading column takes the full width. The choice is kept in this browser.
-const railToggle = () => {
+// The side menu. On a wide screen it slides away and the reading column takes the full width (kept
+// in this browser). On a narrow one it is the Contents sheet: this page's sections and its module,
+// opened from the header or the phone's bottom bar, closed by Esc, a tap outside or a choice.
+const sideMenu = () => {
   const page = document.querySelector(".page.with-rail");
+  const panel = document.querySelector(".rail");
   const button = document.querySelector("[data-rail-toggle]");
-  if (!page || !button) return;
-  button.hidden = false;
-  const show = (open) => {
-    page.classList.toggle("rail-off", !open);
-    button.setAttribute("aria-pressed", String(open));
+  if (!page || !panel || !button) return;
+  const root = document.documentElement;
+  const narrow = matchMedia("(max-width: 63.99rem)");
+  const openers = [button, ...all("[data-contents]")];
+  for (const b of openers) b.hidden = false;
+  const backdrop = Object.assign(document.createElement("div"), { className: "sheet-backdrop" });
+  let wideOpen = storage.get(`${NS}.rail`) !== "off";
+  let opener = null;
+  const sheetOpen = () => root.classList.contains("sheet-open");
+  const paint = () => {
+    page.classList.toggle("rail-off", !wideOpen);
+    button.setAttribute("aria-pressed", String(narrow.matches ? sheetOpen() : wideOpen));
+    for (const b of all("[data-contents]")) b.setAttribute("aria-expanded", String(sheetOpen()));
   };
-  let open = storage.get(`${NS}.rail`) !== "off";
-  show(open);
-  button.addEventListener("click", () => {
-    open = !open;
-    storage.set(`${NS}.rail`, open ? "on" : "off");
-    show(open);
+  // While the sheet is open it is a dialog, and the page behind it is out of reach of Tab and of a
+  // screen reader's cursor.
+  const behind = () => all(".site, .site-foot, .dock, .page-head, .reading");
+  const sheet = (open, from = null) => {
+    if (open === sheetOpen()) return;
+    root.classList.toggle("sheet-open", open);
+    for (const el of behind()) el.inert = open;
+    // In the sheet this page's sections come first: they are what a reader in mid-lesson wants.
+    // Moved, not restyled, so the order you see is the order Tab and a screen reader follow.
+    const toc = panel.querySelector(".toc");
+    if (toc) open ? panel.querySelector(".sheet-head").after(toc) : panel.append(toc);
+    if (open) {
+      opener = from;
+      panel.before(backdrop);
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-modal", "true");
+      panel.querySelector("[data-sheet-close]")?.focus({ preventScroll: true });
+    } else {
+      backdrop.remove();
+      panel.removeAttribute("role");
+      panel.removeAttribute("aria-modal");
+      opener?.focus({ preventScroll: true });
+    }
+    paint();
+  };
+  for (const b of openers)
+    b.addEventListener("click", () => {
+      if (narrow.matches) return sheet(!sheetOpen(), b);
+      wideOpen = !wideOpen;
+      storage.set(`${NS}.rail`, wideOpen ? "on" : "off");
+      paint();
+    });
+  backdrop.addEventListener("click", () => sheet(false));
+  panel.addEventListener("click", (e) => {
+    if (e.target.closest("a, [data-sheet-close]")) sheet(false);
   });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && sheetOpen()) sheet(false);
+  });
+  narrow.addEventListener("change", () => sheet(false));
+  paint();
 };
-railToggle();
+
+// The phone's bottom bar steps aside while you read down a page, and comes back when you scroll up
+// or reach the end.
+const dock = () => {
+  const bar = document.querySelector("[data-dock]");
+  if (!bar) return;
+  let last = scrollY,
+    frame = 0;
+  const update = () => {
+    frame = 0;
+    const y = scrollY;
+    if (Math.abs(y - last) < 8) return;
+    const atEnd = innerHeight + y >= document.documentElement.scrollHeight - 96;
+    bar.classList.toggle("away", y > last && y > 160 && !atEnd && !document.documentElement.classList.contains("sheet-open"));
+    last = y;
+  };
+  addEventListener("scroll", () => (frame ||= requestAnimationFrame(update)), { passive: true });
+};
+
+sideMenu();
+dock();
 glide();

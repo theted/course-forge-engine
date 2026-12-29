@@ -90,6 +90,9 @@
   --wide: 80rem;
   --gutter: clamp(1rem, 4vw, 2.5rem);
   --bar: 3.5rem;
+  /* The phone's bottom bar: its height, and 0 where there is none, so anything fixed above it
+     (the practice timer) can add it without asking the screen's width. */
+  --dock: 0rem;
   --r-s: 3px;
   --r-m: 6px;
   --r-l: 10px;
@@ -580,13 +583,14 @@ button[aria-busy="true"] {
   color: var(--ink);
 }
 
-/* Mini course line: progress on every page, with this page's slot ringed. */
+/* The course line in small, on every page: one box a module, filling slot by slot as its drills
+   pass. The slot you are on is ringed; the box your next task is in carries the accent. */
 .ministrip {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.75rem;
   margin-left: auto;
-  padding: 0.35rem 0.5rem;
+  padding: 0.4rem 0.6rem;
   border-radius: var(--r-m);
   color: var(--ink-2);
   text-decoration: none;
@@ -599,54 +603,57 @@ button[aria-busy="true"] {
 }
 .mcells {
   display: flex;
-  align-items: flex-end;
-  gap: 5px;
+  align-items: center;
+  gap: 3px;
 }
 .mgroup {
   display: flex;
-  align-items: flex-end;
-  gap: 2px;
+  gap: 1.5px;
+  padding: 2px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+}
+.mgroup:has(.next) {
+  border-color: var(--accent);
 }
 .mcell {
-  width: 6px;
-  height: 16px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 1.5px;
+  width: 5px;
+  height: 10px;
+  border-radius: 1px;
 }
-.mcell.twin {
-  height: 9px;
-  border-style: dashed;
+/* Optional tasks aren't on the line, unless you are on one. */
+.mcell.twin:not(.here) {
+  display: none;
 }
 .mcell.pass {
   background: var(--pass);
-  border-color: var(--pass);
 }
 .mcell.partial {
-  border-color: var(--pass);
   background: linear-gradient(to top, var(--pass) 50%, transparent 50%);
 }
 .mcell.next {
-  border-color: var(--accent);
   background: var(--accent);
-  height: 6px;
-  translate: 0 -5px;
-  border-radius: 50%;
 }
 .mcell.here {
   outline: 1.5px solid var(--ink);
-  outline-offset: 1.5px;
+  outline-offset: 1px;
 }
 .mcount {
-  font: 700 0.86rem/1 var(--sans);
+  font: 700 0.93rem/1 var(--sans);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
+  white-space: nowrap;
+}
+.mof {
+  font-weight: 400;
+  color: var(--ink-2);
 }
 .mexam {
-  font-size: 0.86rem;
+  font-size: 0.93rem;
   line-height: 1;
   color: var(--accent);
   white-space: nowrap;
-  padding-left: 0.6rem;
+  padding-left: 0.75rem;
   border-left: 1px solid var(--rule);
 }
 
@@ -820,6 +827,80 @@ button[aria-busy="true"] {
   margin: 0;
 }
 
+/* ---------- The phone's bar: the course, practice, Find and this page's contents, under the thumb ---------- */
+.dock {
+  display: none;
+}
+@media (max-width: 52rem) {
+  body:has(.dock) {
+    --dock: calc(3.5rem + env(safe-area-inset-bottom));
+    padding-bottom: var(--dock);
+  }
+  .dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    height: var(--dock);
+    padding: 0 max(0.4rem, env(safe-area-inset-left)) env(safe-area-inset-bottom);
+    border-top: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--paper) 92%, transparent);
+    backdrop-filter: blur(10px);
+    transition: translate 0.24s var(--ease);
+  }
+  /* It steps aside while you read down the page (study.js), and for a practice session or a mock
+     exam, whose own bar belongs at the bottom edge. */
+  .dock.away,
+  body:has(.practice.in-session, [data-mock-run]:not([hidden])) .dock {
+    translate: 0 110%;
+  }
+  body:has(.practice.in-session, [data-mock-run]:not([hidden])) {
+    --dock: 0rem;
+  }
+  .dock :is(a, button),
+  .dock :is(a, button):hover {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.2rem;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-m);
+    background: none;
+    color: var(--ink-2);
+    font: 600 0.74rem/1 var(--sans);
+    text-decoration: none;
+    box-shadow: none;
+  }
+  .dock [hidden] {
+    display: none;
+  }
+  .dock .icon {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+  .dock :is(a, button):active {
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+    translate: none;
+  }
+  .dock :is(a, button):focus-visible {
+    outline-offset: -4px;
+  }
+  /* Where you are: the accent, a stroke above it and a heavier word (never colour alone). */
+  .dock :is([aria-current="page"], [aria-expanded="true"]) {
+    color: var(--ink);
+    font-weight: 800;
+    box-shadow: inset 0 3px var(--accent);
+    border-radius: 0 0 var(--r-m) var(--r-m);
+  }
+  .dock :is([aria-current="page"], [aria-expanded="true"]) .icon {
+    color: var(--accent);
+  }
+}
+
 /* ---------- Footer ---------- */
 .site-foot {
   border-top: 1px solid var(--rule);
@@ -862,6 +943,17 @@ button[aria-busy="true"] {
 }
 
 /* ---------- Narrow header ---------- */
+/* On the narrowest screens the countdown is the figure alone; its words stay for a screen reader. */
+@media (max-width: 26rem) {
+  .mexam-more {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 /* Beside the progress line, the course code alone names the app. */
 @media (max-width: 96rem) {
   .bar:has(.ministrip) .brand-name {
@@ -874,9 +966,6 @@ button[aria-busy="true"] {
   }
 }
 @media (max-width: 62rem) {
-  .mexam {
-    display: none;
-  }
   .brand-name {
     display: none;
   }
@@ -900,25 +989,38 @@ button[aria-busy="true"] {
     overflow-x: auto;
     scrollbar-width: none;
   }
+  /* Course and Practice are under the thumb, in the bottom bar: the top row keeps the rest. */
+  .primary a:is([href="/"], [href="/practice"]) {
+    display: none;
+  }
+  .primary:not(:has(a:not([href="/"], [href="/practice"]))) {
+    display: none;
+  }
+  .bar:not(:has(.primary a:not([href="/"], [href="/practice"]))) {
+    padding-bottom: 0.5rem;
+  }
   .tools {
     margin-left: auto;
   }
+  /* The count and the days left, in words; the picture of the line needs more room. */
+  .bar {
+    column-gap: 0.6rem;
+  }
   .ministrip {
-    margin-left: 0;
+    gap: 0.55rem;
     padding-inline: 0.2rem;
+  }
+  .ministrip + .tools {
+    margin-left: 0;
   }
   .ministrip .mcells {
     display: none;
   }
+  .mexam {
+    display: inline;
+    padding-left: 0.55rem;
+  }
   .find-open,
-  .find-open:hover {
-    min-width: 0;
-    padding: 0.45rem 0.6rem;
-  }
-  .find-open kbd,
-  .find-word {
-    display: none;
-  }
   .rail-toggle {
     display: none;
   }
@@ -2070,6 +2172,10 @@ li.plain {
   border-left-color: var(--accent);
   font-weight: 650;
 }
+/* The sheet's own heading and Close button: only where the side menu is a sheet. */
+.sheet-head {
+  display: none;
+}
 
 /* ---------- Reader: the reading column ---------- */
 .reading {
@@ -2744,15 +2850,103 @@ html:not(.extras) .extra-toc {
 
 /* ---------- Reader on wide and narrow screens ---------- */
 @media (max-width: 63.99rem) {
-  /* The module list folds above the page. */
-  .module-nav {
+  /* Without scripts the module list folds above the page. */
+  html:not(.js) .module-nav {
     padding: 0.65rem 0.95rem;
     border: 1px solid var(--rule);
     border-radius: var(--r-m);
     background: var(--surface);
   }
-  .related {
+  html:not(.js) .related {
     display: none;
+  }
+  /* With them the text starts under its title, and the side menu is the Contents sheet: this
+     page's sections first, then its module. It rises from the bottom edge, where the thumb is. */
+  .js .rail {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    gap: 1.4rem;
+    max-height: min(82dvh, 44rem);
+    margin: 0;
+    padding: 0 var(--gutter) calc(1.4rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--rule-strong);
+    border-radius: var(--r-l) var(--r-l) 0 0;
+    background: var(--surface);
+    box-shadow: 0 -1.2rem 3rem -1rem rgb(0 0 0 / 0.45);
+    font-size: 1rem;
+    visibility: hidden;
+    translate: 0 100%;
+    transition:
+      translate 0.26s var(--ease),
+      visibility 0s 0.26s;
+  }
+  .js.sheet-open .rail {
+    visibility: visible;
+    translate: 0 0;
+    transition: translate 0.26s var(--ease);
+  }
+  /* The page's own layer is under the header and the phone's bar: the open sheet lifts it over both. */
+  .sheet-open main {
+    position: relative;
+    z-index: 50;
+  }
+  .js .sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 0.7rem var(--gutter) 0.6rem;
+    border-bottom: 1px solid var(--rule);
+    background: var(--surface);
+    font-weight: 700;
+  }
+  .js .rail .toc {
+    display: block;
+    font-size: 1rem;
+  }
+  .js .rail .toc a {
+    padding-block: 0.45rem;
+  }
+  .js .rail :is(.task, .lesson) {
+    padding-block: 0.4rem;
+  }
+  .js .module-nav summary {
+    cursor: default;
+    pointer-events: none;
+  }
+  .js .module-nav summary::after {
+    display: none;
+  }
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    background: color-mix(in srgb, var(--sunk) 70%, transparent);
+    animation: fade-in 0.2s both;
+  }
+  .sheet-open body {
+    overflow: hidden;
+  }
+}
+/* Wide enough for it, the sheet is a panel down the left edge. */
+@media (min-width: 46rem) and (max-width: 63.99rem) {
+  .js .rail {
+    inset: 0 auto 0 0;
+    width: min(23rem, 86vw);
+    max-height: none;
+    border-top: 0;
+    border-right: 1px solid var(--rule-strong);
+    border-radius: 0;
+    box-shadow: 1.2rem 0 3rem -1rem rgb(0 0 0 / 0.45);
+    translate: -100% 0;
   }
 }
 @media (min-width: 64rem) {
@@ -3625,6 +3819,10 @@ button[aria-busy="true"]::before {
   .site {
     view-transition-name: site-header;
   }
+  /* The phone's bar stays where it is while the page under it changes. */
+  .dock {
+    view-transition-name: dock;
+  }
   main {
     view-transition-name: page;
   }
@@ -3740,6 +3938,11 @@ button[aria-busy="true"]::before {
   .site-foot,
   .skip,
   .rail,
+  .dock,
+  .sheet-backdrop,
+  .resume-here,
+  .map-all,
+  .mod-chevron,
   .pager,
   .finder,
   .keys,

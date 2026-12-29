@@ -128,3 +128,36 @@ test('Find ranks every kind of row together, offers practice sessions and forgiv
   await page.waitForSelector('[data-card] .option');
 });
 
+test("on a phone the bottom bar reaches the course, practice, Find and this page's contents", { skip }, async t => {
+  const { page } = await openPage(t, `/read/${LESSON}`, PHONE);
+  assert.deepEqual(await page.$$eval('.dock > :not([hidden])', list => list.map(el => el.textContent)), ['Course', 'Practise', 'Find', 'Contents']);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing scrolls sideways');
+  // The side menu is out of the way until asked for.
+  assert.equal(await page.isVisible('.rail'), false);
+
+  await page.click('.dock [data-contents]');
+  await page.waitForSelector('html.sheet-open');
+  assert.equal(await page.getAttribute('#side-menu', 'role'), 'dialog');
+  assert.match(await page.textContent('#side-menu'), /On this page.*Strict input schemas.*Module 1.*Design tools/s);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('html:not(.sheet-open)');
+  assert.equal(await page.evaluate(() => document.activeElement.matches('.dock [data-contents]')), true, 'focus returns to the button');
+
+  // A section link in the sheet closes it and goes there.
+  await page.click('.dock [data-contents]');
+  await page.click('#side-menu .toc a[href="#strict-input-schemas"]');
+  await page.waitForSelector('html:not(.sheet-open)');
+  assert.equal(new URL(page.url()).hash, '#strict-input-schemas');
+
+  // Reading down the page, the bar steps aside; scrolling back up brings it back.
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.waitForSelector('.dock:not(.away)');
+  await page.evaluate(() => scrollTo(0, 400));
+  await page.waitForSelector('.dock.away', { state: 'attached' });
+  await page.evaluate(() => scrollTo(0, 200));
+  await page.waitForSelector('.dock:not(.away)');
+
+  await page.click('.dock [data-find]');
+  await page.waitForSelector('#finder[open]');
+});
+
