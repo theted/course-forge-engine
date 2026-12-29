@@ -4,9 +4,9 @@ The study app, drill harness and course CLI that every course-forge study course
 install it from this repo by version tag; the forge (`~/Playground/studying`: the course-forge
 skill, the course template and `bin/forge`) makes and updates the courses.
 
-![The study app's course page for the demo course: one of four core tasks passed on the course line, the next drill with what to read, do and check, and practice readiness by exam domain](docs/screenshot.png)
+![The study app's course page for the demo course: today's plan with four questions to review, a lesson and a drill, practice standing by exam domain, and the course line with one of four core tasks passed](docs/screenshot.png)
 
-![A practice question after a wrong answer: the right option and the chosen one are marked, every option says why, and the lesson and source to read are linked](docs/screenshot-practice.png)
+![A practice question after a wrong answer: the right option and the chosen one are marked, every option says why, and the bar at the bottom holds the verdict and the next question](docs/screenshot-practice.png)
 
 ## How a course uses it
 
@@ -200,16 +200,41 @@ const out = await simulatePreToolUse(settings, { tool_name: 'Bash', tool_input: 
 out.blocked;   // true when a hook blocked it (exit 2, or permissionDecision "deny")
 ```
 
+## Practice questions
+
+A question is due when its review comes round: a right answer moves it a box up (1, 3, 7, then 16 days), a miss
+moves it back to the first. A right answer that was a guess comes back tomorrow too, and doesn't count as known.
+The browser and the terminal share one answer log, `~/.course-forge/<slug>/reviews.jsonl`.
+
+```bash
+bin/course quiz              # ten questions: due ones first, then new ones, from every domain
+bin/course quiz d2 --n 20    # one domain; a task statement (2.1) or a lesson's number (21) works too
+bin/course quiz --missed     # what you missed or guessed; also --due and --new
+```
+
+Answer with the option's letter, and add `?` when you guessed: `b?`.
+
+- `/practice?lesson=docs/21-x.md&kind=due&count=10&go=1` opens a session in the study app (`practiceHref()` in
+  `study/public/practice.mjs` builds these links). Scopes: `domain:d1`, `task:1.1`, `module:2`, `lesson:…`.
+- Every lesson ends with its own questions. `bin/course audit` warns about a lesson with fewer than three.
+- A hands-on exam has no question count, weights or pass mark; its course can have practice questions all the
+  same, and the app then leaves those marks out.
+- In a mock exam, a question that is missed or skipped goes to review. One that was never opened counts as
+  wrong in the score, but isn't a miss to review.
+- A mock exam in a module's `core` counts towards finishing the course; one in its `twins` is optional.
+
 ## Working on the engine
 
 ```bash
 npm ci
 npm test               # the unit tests
+npm run test:browser   # the study app in a real Chrome (skipped when none is installed)
 npm run demo           # the demo course's audit and selftest, against this checkout
 npm run demo:study     # the demo course's study app, served from this checkout
 ```
 
-CI (`.github/workflows/engine.yml`) runs the tests and the demo on every push.
+CI (`.github/workflows/engine.yml`) runs the tests and the demo on every push, and tags a new version
+on `main` (see Releasing).
 
 To see a change in a real course while you work, link this checkout into it from the forge:
 `bin/forge dev <course-dir>` (and `bin/forge dev <course-dir> --off` to go back to its pinned tag).
@@ -222,8 +247,9 @@ hands-on features are tested on throwaway courses in `test/lab.test.mjs`.
 
 ## Design
 
-The study app is one hand-written style sheet (`study/public/study.css`) and two ES modules
-(`study.js`, `practice.js`); there is no build step and nothing loads from the network.
+The study app is two hand-written style sheets (`study/public/study.css`, and `practice.css` for
+practice and mock exams) and two ES modules (`study.js`, `practice.js`); there is no build step and
+nothing loads from the network.
 
 **Direction: board and paper.** The dark theme is a slate board written in chalk: green-black
 slate, chalk white, yellow chalk for what comes next, green and pink chalk for pass and miss. The
@@ -240,8 +266,17 @@ The rules the pages follow:
   a partial pass is half filled, up next is an outlined box with a dot, a miss is a cross.
 - **What is measured is drawn against its mark**: the course line on the home page, the pass
   notch on every readiness bar and on a mock exam's score.
-- **One loud thing a screen**: the next task on the home page, the question in a practice session,
-  the clock in a mock exam.
+- **One loud thing a screen**: the first open step of today's plan on the home page, the question in
+  a practice session, the clock in a mock exam.
+- **The next press is always in the same place.** A practice question is a sheet docked under the
+  header: its bottom bar holds Check, then the verdict and Next, and the page doesn't move when the
+  explanations open. On a phone, the course, practice, Find and the page's contents sit in a bar at
+  the bottom edge (`--dock` is its height), which steps aside for a session or a mock exam.
+- **Nothing is lost.** A reload goes on with a session, a mock exam offers the attempt that is under way,
+  its last report can be read again, and a lesson offers the section you stopped at. Answers from several
+  tabs are merged, and a browser that can't save says so.
+- **Find reads the lessons.** Titles come with every page; the lessons' sections and their words are in
+  `/find.json`, fetched when Find is first opened.
 - **Motion answers the learner** (a check passing, a section opening) and stops under
   `prefers-reduced-motion`.
 
@@ -284,7 +319,8 @@ courses depend on; change them on purpose when the markup changes.
 
 1. Bump `version` in `package.json` (semver: a change courses must adapt to is a minor bump while
    we're on 0.x), and add a migration in `migrations/` if courses need editing.
-2. Commit, then tag and push: `git tag v0.4.1 && git push && git push --tags`.
+2. Merge to `main`. When the tests pass there, CI tags the commit with that version (`v0.7.0`); a version
+   that already has a tag is left alone.
 3. In the forge: `bin/forge status` shows which courses are behind; `bin/forge sync <course-dir>`
    moves one to the newest tag, runs the migrations, then its audit and selftest.
 

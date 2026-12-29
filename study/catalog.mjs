@@ -371,6 +371,30 @@ const renderDocument = (path, doc, pages, documents, images) => {
   return dom.getInnerHTML(doc.tree, { encodeEntities: 'utf8' });
 };
 
+const wordsOf = (text) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 1);
+const tally = (words) => words.reduce((counts, word) => counts.set(word, (counts.get(word) ?? 0) + 1), new Map());
+
+/**
+ * The sections of a page (its title, h2 and h3) and the words in each, for searching inside lessons.
+ * `often` has the words a section keeps coming back to, `words` the others.
+ */
+const sectionsOf = ({ tree, headings }) => {
+  const starts = new Set(headings.filter(h => /^h[123]$/.test(h.name)));
+  const sections = [];
+  const walk = (node, outside) => {
+    const extra = outside || /^extra(-h)?$/.test(node.attribs?.class ?? '');
+    if (starts.has(node)) sections.push({ id: node.attribs.id, title: dom.textContent(node).trim(), extra, text: [] });
+    else if (node.type === 'text') sections.at(-1)?.text.push(node.data);
+    else for (const child of node.children ?? []) walk(child, extra);
+  };
+  walk(tree, false);
+  return sections.map(({ id, title, extra, text }) => {
+    const counts = [...tally(wordsOf(text.join(' ')))];
+    const list = (keep) => counts.filter(([, n]) => keep(n)).map(([word]) => word).join(' ');
+    return { id, title, extra, often: list(n => n >= 3), words: list(n => n < 3) };
+  });
+};
+
 /**
  * Snapshot the course's tracked files: a Git checkout, or a folder inside one. render() takes an
  * exact pages key, not a URL.
@@ -430,6 +454,8 @@ export const createCatalog = async (root, course = null) => {
     });
     rendered.set(dir, `<h1>${escape(dir)}/</h1><p>Files in the reader</p><ul>${items.join('')}</ul>`);
   }
+  // Before rendering, which gives the headings their links.
+  const sections = new Map([...documents].filter(([path]) => /^docs\/\d\d-[^/]+\.md$/.test(path)).map(([path, doc]) => [path, sectionsOf(doc)]));
   for (const [path, doc] of documents) rendered.set(path, renderDocument(path, doc, pages, documents, images));
   // Each command entry must be reachable from search: its anchor has to exist on the rendered page.
   const commands = commandSource === null ? [] : parseCommandIndex(commandIndexPath, commandSource);
@@ -442,6 +468,10 @@ export const createCatalog = async (root, course = null) => {
     data,
     commands,
     commandRecords: searchRecords(commands),
+    /** Whether a page has a heading with this id. */
+    hasSection: (path, id) => documents.get(path)?.ids.has(id) ?? false,
+    /** Lesson path → its sections, each {id, title, extra, often, words}. */
+    sections,
     render(path) {
       if (!rendered.has(path)) throw new RangeError('Page is not in this catalog');
       return rendered.get(path);

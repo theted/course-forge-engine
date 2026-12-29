@@ -21,8 +21,8 @@ Learning
   check ID... | all      grade drills (or a drills mock) and record passes
   reset ID --yes         delete work/ID and start the drill over (your progress record stays)
   reset all --yes        also undo what every drill built on the machine (drills/fixtures/reset.sh)
-  quiz [DOMAIN|TASK]     practice questions: due ones first, mixed across domains
-       [--due] [--n N]   only what is due; how many (default 10)
+  quiz [DOMAIN|TASK|LESSON]  practice questions: due ones first, mixed across domains
+       [--due|--missed|--new] [--n N]   only one kind; how many (default 10)
   mock ID                a timed mock exam from the held-out questions; a pass is recorded
   reviews [status]       answers so far, what is due, and readiness per exam domain
   reviews export [FILE]  your answers as JSON      reviews import FILE   merge answers from the study app
@@ -141,13 +141,13 @@ const progressCommand = async (course, [sub = 'status', arg]) => {
     console.log(`Module ${m.id}  ${m.title}   ${passed}/${m.core.length}`);
     for (const id of [...m.core, ...m.twins]) {
       const rec = snap.records[id];
-      const label = `${taskTitle(course, id)}${m.twins.includes(id) ? ' (optional twin)' : ''}`;
+      const label = `${taskTitle(course, id)}${m.twins.includes(id) ? (id.startsWith('mock-') ? ' (optional)' : ' (optional twin)') : ''}`;
       console.log(`  ${MARK[rec?.status] ?? '[ ]'} ${id.padEnd(7)} ${label.padEnd(46)} ${rec ? `${rec.date} (${rec.env})` : ''}`.trimEnd());
     }
   }
   console.log('');
   console.log('[x] passed   [~] nothing failed, but some checks were skipped on that machine   [ ] to do');
-  console.log(`${snap.done} of ${snap.total} core drills and mock exams passed (optional twins not counted).`);
+  console.log(`${snap.done} of ${snap.total} core drills and mock exams passed (optional ones not counted).`);
   console.log('');
   await nextStep(course, snap);
   return 0;

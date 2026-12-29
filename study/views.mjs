@@ -1,4 +1,5 @@
 import { commandIndexPath, headingId } from "./commands.mjs";
+import { practiceHref } from "./public/practice.mjs";
 
 export const escape = (text) => {
   return String(text).replace(
@@ -18,6 +19,8 @@ const shortTitle = (title) => title.replace(/^(?:Drill )?\d\d:\s*/i, "");
 const isMock = (id) => id.startsWith("mock-");
 const cli = (args) => `bin/course ${args}`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+// JSON in an attribute, for a script to read back with JSON.parse(el.dataset.x).
+const attrJson = (data) => escape(JSON.stringify(data));
 
 // Status vocabulary shared with drills/progress.sh: pass [x], partial [~], nothing recorded [ ].
 const CHECK =
@@ -121,11 +124,14 @@ const ring = (view) => {
     <span class="ring-figure" aria-hidden="true"><span class="ring-num">${shown}<span class="ring-pct">%</span></span></span></figure>`;
 };
 
+// A twin repeats a drill on a new case; a mock listed among the twins is one more exam to sit.
+const optional = (id) => (isMock(id) ? "optional" : "optional twin");
+
 const taskItem = (course, view, { id, twin }, { here = false, compact = false } = {}) => {
   const st = state(view, id);
   const next = upNext(view, id);
   const rec = view?.snap?.records[id];
-  const words = `${WORDS[st]}${next ? ", up next" : ""}${twin ? ", optional twin" : ""}`;
+  const words = `${WORDS[st]}${next ? ", up next" : ""}${twin ? `, ${optional(id)}` : ""}`;
   const when =
     st === "pass" || st === "partial"
       ? `${st === "pass" ? "Passed" : "Partial"} ${date(rec.date)}`
@@ -135,8 +141,13 @@ const taskItem = (course, view, { id, twin }, { here = false, compact = false } 
   return `<li class="task ${st}${next ? " is-next" : ""}${twin ? " twin" : ""}" data-task="${escape(id)}">${mark(st + (next ? " next" : ""))}<a href="${escape(taskHref(course, id))}"${here ? ' aria-current="page"' : ""}><span class="id">${escape(shortId(id))}</span> ${escape(taskName(course, id))}${twin ? '<span class="opt" aria-hidden="true">optional</span>' : ""}${compact ? `<span class="vh">: ${words}</span>` : twin ? '<span class="vh">, optional twin</span>' : ""}</a>${!compact ? `<span class="when">${when}</span>` : ""}</li>`;
 };
 
-const lessonItem = (page, { here = false } = {}) => {
-  return `<li class="lesson">${mark("round", ` data-lesson="${escape(page.path)}"`)}<a href="${escape(read(page.path))}"${here ? ' aria-current="page"' : ""}>${escape(page.title)}<span class="vh" data-read-label="${escape(page.path)}"></span></a></li>`;
+// `asked`: how many practice questions the lesson has. The course map then offers a session of them,
+// and study.js draws how many of them you know.
+const lessonItem = (page, { here = false, asked = 0 } = {}) => {
+  const know = asked
+    ? `<a class="know" href="${escape(practiceHref({ scope: `lesson:${page.path}`, go: true }))}" data-know-lesson="${escape(page.path)}"><span class="know-text">${plural(asked, "question")}</span><span class="vh">: practise this lesson</span></a>`
+    : "";
+  return `<li class="lesson">${mark("round", ` data-lesson="${escape(page.path)}"`)}<a href="${escape(read(page.path))}"${here ? ' aria-current="page"' : ""}>${escape(page.title)}<span class="vh" data-read-label="${escape(page.path)}"></span></a>${know}</li>`;
 };
 
 // The course as a row of slots, one per task, grouped by module: the signature of the guide.
@@ -148,7 +159,7 @@ const strip = (course, view) => {
       const cells = tasks
         .map(({ id, twin }) => {
           const st = state(view, id);
-          const words = `${WORDS[st]}${upNext(view, id) ? ", up next" : ""}${twin ? ", optional twin" : ""}`;
+          const words = `${WORDS[st]}${upNext(view, id) ? ", up next" : ""}${twin ? `, ${optional(id)}` : ""}`;
           return `<li class="cell ${st}${twin ? " twin" : ""}${upNext(view, id) ? " next" : ""}" data-task="${escape(id)}"><a href="${escape(taskHref(course, id))}"><span class="cell-id" aria-hidden="true">${escape(shortId(id))}</span><span class="vh">${escape(taskLabel(course, id))}: ${words}</span></a></li>`;
         })
         .join("");
@@ -174,7 +185,7 @@ export const ministrip = (course, view, here) => {
     )
     .join("");
   const { done, total } = view.snap;
-  return `<a class="ministrip" href="/#progress"><span class="mcells" aria-hidden="true">${groups}</span><span class="mcount"><span aria-hidden="true">${done}/${total}</span><span class="vh">Course progress: ${done} of ${total} core drills and mock exams passed</span></span><span class="mexam" data-header-exam hidden></span></a>`;
+  return `<a class="ministrip" href="/#progress"><span class="mcells" aria-hidden="true">${groups}</span><span class="mcount"><span aria-hidden="true">${done} <span class="mof">of</span> ${total}</span><span class="vh">Course progress: ${done} of ${total} core drills and mock exams passed</span></span><span class="mexam" data-header-exam hidden></span></a>`;
 };
 
 const commandRows = (course) => {
@@ -188,6 +199,37 @@ const commandRows = (course) => {
     .join("");
 };
 
+// The module a lesson or task belongs to, for the words beside a Find result.
+const moduleOf = (course, path) => {
+  const lesson = /^docs\/(\d\d)-[^/]+\.md$/.exec(path)?.[1];
+  const task = taskOf(course, path);
+  return course.modules.find((m) => (task ? [...m.core, ...m.twins].includes(task) : m.docs.includes(lesson)));
+};
+
+// Sessions Find can start: what is due, then each module, lesson, task statement and domain that has
+// practice questions, and the mock exams. Only the first shows until you type for the others.
+const practiceRows = (course) => {
+  const asked = course.asked;
+  if (!asked?.total) return "";
+  const row = (href, label, count, words) =>
+    `<li class="more" data-words="${escape(`practise practice questions quiz ${words}`)}"><a role="option" href="${escape(href)}"><span class="mark blank" aria-hidden="true"></span><span class="f-title">${label}</span><span class="f-path">${count}</span></a></li>`;
+  const session = (scope, label, n, words = "") => row(practiceHref({ scope, go: true }), label, plural(n, "question"), words);
+  const lessonRows = course.modules.flatMap((m) =>
+    m.docs
+      .map((d) => course.lessons.get(d))
+      .filter((page) => asked.lessons.has(page.path))
+      .map((page) => session(`lesson:${page.path}`, `Practise lesson ${escape(page.title)}`, asked.lessons.get(page.path), `module ${m.id}`)),
+  );
+  return [
+    row(practiceHref({ kind: "missed", go: true }), "Practise what you missed or guessed", "Spaced review", "missed wrong guessed mistakes weak"),
+    ...course.modules.filter((m) => asked.modules.has(String(m.id))).map((m) => session(`module:${m.id}`, `Practise module ${escape(m.id)}: ${escape(m.title)}`, asked.modules.get(String(m.id)))),
+    ...lessonRows,
+    ...[...(course.tasks?.values() ?? [])].filter((t) => asked.tasks.has(t.id)).map((t) => session(`task:${t.id}`, `Practise task ${escape(t.id)}: ${escape(t.text)}`, asked.tasks.get(t.id), "statement objective")),
+    ...course.domains.filter((d) => asked.domains.has(d.id)).map((d) => session(`domain:${d.id}`, `Practise domain: ${escape(d.name)}`, asked.domains.get(d.id))),
+    ...course.questionMocks.map((m) => row(`/mock/${m.id}`, `Take ${escape(lowerFirst(m.title))}`, "Mock exam", "mock exam timed test")),
+  ].join("");
+};
+
 const finder = (course, view) => {
   const items = course.pages
     // A solution or start file written in Markdown is a page, but Find offers only lessons and drills.
@@ -195,24 +237,30 @@ const finder = (course, view) => {
     .map((p) => {
       const drill = taskOf(course, p.path);
       const lesson = /^docs\/\d\d-[^/]+\.md$/.test(p.path);
+      const mod = moduleOf(course, p.path);
       const glyph = drill
         ? mark(state(view, drill) + (upNext(view, drill) ? " next" : ""))
         : lesson
           ? mark("round", ` data-lesson="${escape(p.path)}"`)
           : '<span class="mark blank" aria-hidden="true"></span>';
       const status = drill ? `<span class="vh">, ${WORDS[state(view, drill)]}</span>` : "";
-      const extra = lesson && isExtraModule(course.modules.find((m) => m.docs.includes(p.path.slice(5, 7))));
-      return `<li${extra ? ' class="extra"' : ""}><a role="option" href="${escape(read(p.path))}"${drill ? ` data-task="${drill}"` : ""}>${glyph}<span class="f-title">${escape(p.title)}${status}</span><span class="f-path">${escape(p.path)}</span></a></li>`;
+      const extra = lesson && isExtraModule(mod);
+      // What the page is, in the learner's words; its file name still matches when typed.
+      const kind = drill ? (isMock(drill) ? "Mock exam" : "Drill") : lesson && mod ? "Lesson" : "Page";
+      const where = mod && kind !== "Page" ? `${kind}, module ${escape(mod.id)}` : kind;
+      return `<li${extra ? ' class="extra"' : ""} data-words="${escape(p.path)}"><a role="option" href="${escape(read(p.path))}"${drill ? ` data-task="${drill}"` : ""}>${glyph}<span class="f-title">${escape(p.title)}${status}</span><span class="f-path">${where}</span></a></li>`;
     })
     .join("");
   // Places and settings, ahead of the pages. A setting shows once you type for it.
   const next = view?.snap?.next;
   const go = (href, label, words = "") => `<li data-words="${escape(words)}"><a role="option" href="${escape(href)}"><span class="mark blank" aria-hidden="true"></span><span class="f-title">${label}</span></a></li>`;
-  const act = (what, label, words) => `<li class="setting" data-words="${escape(words)}"><button type="button" role="option" data-do="${what}"><span class="mark blank" aria-hidden="true"></span><span class="f-title">${label}</span><span class="f-path">Setting</span></button></li>`;
+  const act = (what, label, words) => `<li class="setting more" data-words="${escape(words)}"><button type="button" role="option" data-do="${what}"><span class="mark blank" aria-hidden="true"></span><span class="f-title">${label}</span><span class="f-path">Setting</span></button></li>`;
   const actions = [
     next ? go(taskHref(course, next), `Continue with ${escape(isMock(next) ? lowerFirst(taskName(course, next)) : `drill ${next}: ${taskName(course, next)}`)}`, "next up resume") : "",
-    go("/", "Course map", "home dashboard progress modules"),
-    course.practice ? go("/practice", "Practice questions", "quiz review mock exam readiness") : "",
+    // The review is a place to go every day, so it is offered before anything is typed.
+    course.asked?.total ? go(practiceHref({ kind: "due", go: true }), "Review what is due", "practise practice questions quiz spaced review today revise repeat") : "",
+    go("/", "Course map", "home dashboard progress modules today plan"),
+    course.practice ? go("/practice", "Practice questions", "practise quiz review mock exam readiness") : "",
     ...course.navLinks.map(({ path, label, section }) => go(read(path) + (section ? "#" + encodeURIComponent(section) : ""), escape(label))),
     act("theme:light", "Theme: light", "display colour color paper day"),
     act("theme:dark", "Theme: dark", "display colour color board night"),
@@ -223,16 +271,16 @@ const finder = (course, view) => {
     act("extras", "Show or hide material beyond the exam", "extras optional setting"),
     act("keys", "Keyboard shortcuts", "keys help"),
   ].join("");
-  const commands = course.commandRecords?.length
-    ? `<section class="find-group" role="group" aria-labelledby="find-commands"><h3 id="find-commands">Commands</h3><ul id="commands" class="results" role="presentation">${commandRows(course)}</ul></section>`
-    : "";
+  const group = (id, title, list, rows) => (rows ? `<section class="find-group" role="group" aria-labelledby="${id}"><h3 id="${id}">${title}</h3><ul id="${list}" class="results" role="presentation">${rows}</ul></section>` : "");
+  const commands = course.commandRecords?.length ? group("find-commands", "Commands", "commands", commandRows(course)) : "";
+  const hint = course.app.findHint ?? (course.asked?.total ? "A word, a drill number such as 03, or “practise”" : "Try a word, or a drill number such as 03");
   return `<dialog id="finder" class="finder" aria-labelledby="find-label">
-  <div class="finder-bar">${icon("search")}<label id="find-label" for="find" class="vh">Find a command, lesson or drill</label>
-  <input id="find" type="search" role="combobox" aria-expanded="true" aria-controls="finder-results" aria-autocomplete="list" placeholder="${escape(course.app.findHint ?? "Try a word, or a drill number such as 03")}" autocomplete="off" spellcheck="false" aria-describedby="find-help">
+  <div class="finder-bar">${icon("search")}<label id="find-label" for="find" class="vh">Find a command, lesson, drill or practice session</label>
+  <input id="find" type="search" role="combobox" aria-expanded="true" aria-controls="finder-results" aria-autocomplete="list" placeholder="${escape(hint)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-describedby="find-help">
   <button type="button" class="quiet" data-close>Close</button></div>
   <div id="finder-results" class="finder-results" role="listbox" aria-label="Matches">
-    <section class="find-group" role="group" aria-labelledby="find-go"><h3 id="find-go">Go to</h3><ul id="actions" class="results" role="presentation">${actions}</ul></section>
-    ${commands}<section class="find-group" role="group" aria-labelledby="find-lessons"><h3 id="find-lessons">Lessons and drills</h3><ul id="results" class="results" role="presentation">${items}</ul></section></div>
+    ${group("find-go", "Go to", "actions", actions)}
+    ${commands}${group("find-lessons", "Lessons and drills", "results", items)}<section class="find-group" role="group" aria-labelledby="find-inside" hidden><h3 id="find-inside">In the lessons</h3><ul id="inside" class="results" role="presentation"></ul></section>${group("find-practise", "Practise", "sessions", practiceRows(course))}</div>
   <p id="empty" class="finder-empty" hidden>No match. Try another word, or a drill number such as 03.</p>
   <p id="find-help" class="finder-help"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span class="finder-tip">Words in any order; a typo or two is fine.</span></p>
   <script type="application/json" id="command-data">${JSON.stringify(course.commandRecords ?? []).replace(/</g, "\\u003c")}</script>
@@ -244,6 +292,11 @@ const ICONS = {
   search: '<circle cx="8.6" cy="8.6" r="5.4"/><path d="m12.7 12.7 4.3 4.3"/>',
   view: '<path d="M3 6h7M14.5 6H17M3 14h2.5M10 14h7"/><circle cx="12.2" cy="6" r="2.2"/><circle cx="7.8" cy="14" r="2.2"/>',
   menu: '<rect x="2.5" y="3.5" width="15" height="13" rx="2.2"/><path d="M7.5 3.5v13"/>',
+  // The course line: slots in a row, the first one passed.
+  course: '<rect x="2.5" y="4" width="4.2" height="12" rx="1.2"/><rect x="7.9" y="4" width="4.2" height="12" rx="1.2"/><rect x="13.3" y="4" width="4.2" height="12" rx="1.2"/><path d="m3.7 10.2 1 1 1.3-1.8"/>',
+  // A question card, answered, with the next one behind it.
+  practise: '<rect x="2.5" y="5.5" width="11.5" height="11.5" rx="2.2"/><path d="m5.6 11.4 2.1 2.1 3.4-4.3"/><path d="M6.5 3h8.8a2.2 2.2 0 0 1 2.2 2.2v8.3"/>',
+  contents: '<path d="M7.5 5h9.5M7.5 10h9.5M7.5 15h6.5"/><path d="M3.3 5h.4M3.3 10h.4M3.3 15h.4"/>',
 };
 const icon = (name) => `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
 const choice = (name, legend, options, checked) =>
@@ -269,6 +322,8 @@ const KEYS = [
   ["p", "The one before"],
   ["m", "Show or hide the side menu"],
   ["A–E", "Choose an answer (1–5 also work)"],
+  ["G", "Check it as a guess: right or not, it comes back tomorrow"],
+  ["Shift+A", "Rule an answer out, or bring it back (any letter)"],
   ["Enter", "Check the answer, then go on"],
   ["F", "Flag a mock exam question"],
   ["?", "Show this list"],
@@ -281,13 +336,18 @@ export const layout = (
   body,
   { csrf = "", source = "", page = "", course = null, view = null, here = null, home = false, extras = false, environment = "all", scripts = [] } = {},
 ) => {
+  const onPractice = page === "practice" || page.startsWith("mock/");
   const nav = (href, label, current) => `<a href="${escape(href)}"${current ? ' aria-current="page"' : ""}>${escape(label)}</a>`;
-  const links = course
-    ? nav("/", "Course", home && title !== "Start here") +
-      (course.practice ? nav("/practice", "Practice", page === "practice" || page.startsWith("mock/")) : "") +
-      course.navLinks.map(({ path, label, section }) => nav(read(path) + (section ? "#" + encodeURIComponent(section) : ""), label, path === page)).join("")
-    : "";
+  // The course's own pages in the header (course.yaml). A phone has them in the footer instead.
+  const pages = course ? course.navLinks.map(({ path, label, section }) => nav(read(path) + (section ? "#" + encodeURIComponent(section) : ""), label, path === page)).join("") : "";
+  const links = course ? nav("/", "Course", home && title !== "Start here") + (course.practice ? nav("/practice", "Practice", onPractice) : "") + pages : "";
   const code = course?.exam.code ?? "Course";
+  // On a phone the places you go most sit under the thumb: the course, practice, Find, and this
+  // page's contents. The bar steps aside while you read down a page (study.js).
+  const dockLink = (href, name, label, current) => `<a href="${href}"${current ? ' aria-current="page"' : ""}>${icon(name)}<span>${label}</span></a>`;
+  const dock = course
+    ? `<nav class="dock" aria-label="Quick links" data-dock>${dockLink("/", "course", "Course", home && title !== "Start here")}${course.practice ? dockLink("/practice", "practise", "Practise", onPractice) : ""}<button type="button" data-find hidden aria-haspopup="dialog" aria-controls="finder">${icon("search")}<span>Find</span></button><button type="button" data-contents hidden aria-expanded="false" aria-controls="side-menu">${icon("contents")}<span>Contents</span></button></nav>`
+    : "";
   const chrome = course
     ? `<nav class="primary" aria-label="Course pages">${links}</nav>${home ? "" : ministrip(course, view, here)}<div class="tools"><button type="button" class="find-open" data-find hidden aria-haspopup="dialog" aria-controls="finder">${icon("search")}<span class="find-word">Find</span><kbd>/</kbd></button><button type="button" class="icon-btn rail-toggle" data-rail-toggle hidden aria-pressed="true" aria-controls="side-menu" aria-label="Side menu" title="Show or hide the side menu (m)">${icon("menu")}</button><button type="button" class="icon-btn view-open" popovertarget="view" aria-label="Display settings" title="Display settings">${icon("view")}</button></div>`
     : "";
@@ -299,19 +359,20 @@ export const layout = (
 <script src="/assets/theme.js"></script>
 <link rel="preload" href="/assets/fonts/next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/display.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/study.css">
+<link rel="stylesheet" href="/assets/study.css"><link rel="stylesheet" href="/assets/practice.css">
 <script type="module" src="/assets/study.js"></script>${scripts.map((s) => `<script type="module" src="${escape(s)}"></script>`).join("")}</head><body data-page="${escape(page)}" data-ns="${escape(course?.slug ?? "course")}" data-env-default="${escape(environment)}"${home ? ' class="home"' : ""}>
 <a class="skip" href="#content">Skip to content</a>
 <header class="site"><div class="bar"><a class="brand" href="/"><span class="brand-code">${escape(code)}</span> <span class="brand-name">study guide</span></a>${chrome}</div></header>
 ${course ? viewPanel(course, extras) : ""}<main id="content">${body}</main>
-<footer class="site-foot"><p>Study companion for independent ${escape(course?.exam.name ?? code)} practice.${source ? ` Drill progress from <strong>${escape(source)}</strong>; lesson read marks stay in this browser.` : ""}</p>${course ? `<p class="foot-links"><a href="/start">Start here</a><button type="button" class="linkish" data-keys hidden>Keyboard shortcuts <kbd>?</kbd></button></p>` : ""}</footer>
-${course ? finder(course, view) + keysDialog : ""}</body></html>`;
+<footer class="site-foot"><p>Study companion for independent ${escape(course?.exam.name ?? code)} practice.${source ? ` Drill progress from <strong>${escape(source)}</strong>; lesson read marks stay in this browser.` : ""}</p>${course ? `<p class="foot-links"><a href="/start">Start here</a>${pages ? `<span class="foot-pages">${pages}</span>` : ""}<button type="button" class="linkish" data-keys hidden>Keyboard shortcuts <kbd>?</kbd></button></p>` : ""}</footer>
+${dock}${course ? finder(course, view) + keysDialog : ""}</body></html>`;
 };
 
 /** A page that isn't in the course: says so, and offers the two ways back. */
 export const notFound = (course) =>
   `<div class="page lost"><p class="lost-code" aria-hidden="true">404</p><h1>This page isn't in the course</h1>
   <p class="lede">No lesson, drill or file has this address. It may have been renamed, or the link was mistyped.</p>
+  <div class="lost-near" data-lost-near hidden><h2>The closest pages</h2><ul class="results"></ul></div>
   <p class="run-row"><a class="button" href="/">Go to the course map</a><button type="button" class="secondary" data-find hidden>Find a page</button></p></div>`;
 
 /** The task a page grades: a drill sheet listed in a module, or a mock's page. */
@@ -320,6 +381,26 @@ export const taskOf = (course, path) => {
   if (d) return course.modules.some((m) => [...m.core, ...m.twins].includes(d)) ? d : null;
   const mk = /^mocks\/(mock-[a-z0-9]+)\.md$/.exec(path)?.[1];
   return mk && course.mock(mk) ? mk : null;
+};
+
+/**
+ * How many practice questions each lesson, module, task statement and domain has: the places a
+ * session can be started from. The server sets it as course.asked once the bank is read.
+ */
+export const practiceIndex = (course, questions) => {
+  const moduleOfLesson = new Map(course.modules.flatMap((m) => m.docs.map((d) => [course.lessons.get(d)?.path, String(m.id)])));
+  const asked = { total: 0, lessons: new Map(), modules: new Map(), tasks: new Map(), domains: new Map() };
+  const count = (map, key) => key !== null && key !== undefined && map.set(key, (map.get(key) ?? 0) + 1);
+  for (const q of questions) {
+    if (q.pool !== "practice") continue;
+    const lesson = q.lesson?.split("#")[0] ?? null;
+    asked.total++;
+    count(asked.lessons, lesson);
+    count(asked.modules, moduleOfLesson.get(lesson));
+    count(asked.tasks, q.task);
+    count(asked.domains, q.domain);
+  }
+  return asked;
 };
 
 /** Joins the rendered catalog with course.yaml. Fails at startup rather than dropping a listed task. */
@@ -352,14 +433,17 @@ export const indexCourse = (catalog, config) => {
   return {
     pages,
     has,
+    hasSection: catalog.hasSection,
     modules: config.modules,
     drill,
     mock: (id) => mocks.get(id),
+    questionMocks: config.mocks.filter((m) => m.kind === "questions"),
     lessons,
     slug: config.slug,
     title: config.title,
     exam: config.exam,
     domains: config.domains,
+    tasks: config.tasks,
     app: config.app,
     navLinks: links(config.app.links, [["docs/81-cheat-sheet.md", "Cheat sheet"], [commandIndexPath, "Command index"], ["docs/references.md", "References"]]),
     tools: links(config.app.tools, [["docs/00-roadmap.md", "Syllabus"], ["docs/01-setup.md", "Set up your environment"], ["docs/self-check.md", "Recall questions"]]),
@@ -368,6 +452,27 @@ export const indexCourse = (catalog, config) => {
     commands: catalog.commands ?? [],
     commandRecords: catalog.commandRecords ?? [],
   };
+};
+
+// The exam in a line: how long, how many questions, what passes.
+const examFacts = ({ questions, minutes, passing }) => {
+  const length = questions && minutes ? `${questions} questions in ${minutes} minutes` : minutes ? `hands-on tasks in ${minutes} minutes` : "";
+  const pass = passing?.score && passing.scale ? `pass mark ${passing.score} of ${passing.scale[1]}` : passing?.raw ? `pass mark ${Math.round(passing.raw * 100)}%` : "";
+  return [length, pass].filter(Boolean).join(", ");
+};
+
+// The parts of the course, each under the mark it earns: a circle you tick yourself, a square that
+// fills as you get questions right, a square the checker ticks.
+const welcomeParts = (course) => {
+  const part = (cls, glyph, name, text) => `<li class="part part-${cls}"><span class="part-mark" aria-hidden="true">${glyph}</span><h3>${name}</h3><p>${text}</p></li>`;
+  const read = part("read", mark("round read"), "Read", "A lesson says what the exam asks and where it sets traps. Mark it as read when you have finished it.");
+  const drill = part("drill", mark("pass"), "Drill", "A drill makes you use what you read, in your own editor and terminal. Its checker grades what you built, and a pass is recorded.");
+  if (!course.practice)
+    return `<h2 id="how-title">Two parts, one loop</h2><ol class="parts two">${read}${drill}</ol>
+      <p class="parts-how">Read a module's lessons, then do its drills without the hints. The course page always shows the next one.</p>`;
+  const practise = part("practise", mark("partial"), "Practise", "Every lesson has questions, explained option by option. A miss comes back tomorrow, a right answer later each time.");
+  return `<h2 id="how-title">Three parts, one loop</h2><ol class="parts">${read}${practise}${drill}</ol>
+      <p class="parts-how">They feed each other. Reading makes the questions answerable, the questions show what didn't stick, and the drill proves you can use it. Each day the course page puts them in order: the reviews that are due, the next lesson, the next drill.${course.questionMocks.length ? " Mock exams at the end set it all against the clock." : ""}</p>`;
 };
 
 export const welcome = (course, next = "/dashboard") => {
@@ -381,30 +486,27 @@ export const welcome = (course, next = "/dashboard") => {
     .filter(([p]) => course.has(p))
     .map(([p, t]) => `<li>${anchor(p, t)}</li>`)
     .join("");
-  // What the course holds, counted from course.yaml.
-  const core = course.modules.filter((m) => !isExtraModule(m)).flatMap((m) => m.core);
-  const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+  // What the course holds, counted from course.yaml and the question bank.
+  const modules = course.modules.filter((m) => !isExtraModule(m));
+  const core = modules.flatMap((m) => m.core);
+  const count = (n, one, many = one + "s") => (n ? `${n} ${n === 1 ? one : many}` : "");
   const drills = core.filter((id) => !isMock(id)).length;
-  const mocks = core.length - drills;
-  const facts = [count(course.modules.filter((m) => !isExtraModule(m)).length, "module"), count(drills, "graded drill"), mocks ? count(mocks, "mock exam") : ""]
+  const facts = [count(modules.length, "module"), count(modules.flatMap((m) => m.docs).length, "lesson"), count(drills, "graded drill"), count(course.asked?.total ?? 0, "practice question"), count(core.length - drills, "mock exam")]
     .filter(Boolean)
     .map((f) => `<span class="fact">${f}</span>`)
     .join("");
+  const exam = examFacts(course.exam);
   return `<div class="welcome">
     <section class="welcome-hero">
       <p class="welcome-kicker">Independent practice for ${escape(code)}</p>
       <h1>Welcome to your study guide</h1>
       ${intro}
       <p class="drill-facts">${facts}</p>
+      ${exam ? `<p class="welcome-exam">The exam: ${escape(exam)}.</p>` : ""}
       <p class="run-row"><a class="button" href="${escape(next)}" data-welcome-continue>${label}</a></p>
     </section>
     <section class="welcome-how" aria-labelledby="how-title">
-      <h2 id="how-title">How a module goes</h2>
-      <ol class="welcome-steps">
-        <li><strong>Read</strong> the lessons. Each says what the exam asks and where it sets traps.</li>
-        <li><strong>Do</strong> the drill in your own editor and terminal, against its target time.</li>
-        <li><strong>Check</strong> your work. The checker grades what you built, and a pass is recorded.</li>
-      </ol>
+      ${welcomeParts(course)}
     </section>
     <section class="welcome-setup" aria-labelledby="setup-title">
       <h2 id="setup-title">Set up your environment</h2>
@@ -447,89 +549,172 @@ const headline = (course, view) => {
   return `${done} of ${total} core drills and mock exams passed`;
 };
 
-const nextUp = (course, view, opts) => {
+// ---- Home: today's plan ----
+// Three steps in the order a day goes: review what has come round, read the next lesson, do the next
+// drill. The server writes what it knows (the drill record); study.js fills in what only the browser
+// knows (lessons read, answers given) and makes the first open step the loud one.
+const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const planStep = (kind, label, glyph, body, { now = false, done = false, attrs = "" } = {}) =>
+  `<li class="plan-step${now ? " is-now" : ""}${done ? " is-done" : ""}" data-step="${kind}"${attrs}><p class="plan-label">${glyph}<span>${label}</span></p><div class="plan-body">${body}</div></li>`;
+
+// Reviews are counted from the answers in this browser, so the step waits for study.js.
+const reviewStep = () =>
+  planStep(
+    "review",
+    "Review",
+    mark("none"),
+    `<p class="plan-title"><a href="/practice" data-plan-link>Practice questions</a></p><p class="plan-note" data-plan-note></p>
+      <p class="run-row plan-go"><a class="button" href="/practice" data-plan-go>Start the review</a></p>`,
+    { attrs: " hidden" },
+  );
+
+// The lessons to choose from, in order: study.js offers the first one not yet marked as read.
+const readStep = (lessons, mod, now) => {
+  if (!lessons.length) return "";
+  const [first] = lessons;
+  const where = mod ? `module ${mod.id}` : "the course";
+  const candidates = lessons.map((page) => ({ path: page.path, href: read(page.path), title: page.title }));
+  return planStep(
+    "read",
+    "Read",
+    mark("round", ` data-lesson="${escape(first.path)}"`),
+    `<p class="plan-title"><a href="${escape(read(first.path))}" data-plan-link>${escape(first.title)}</a></p>
+      <p class="plan-note" data-plan-note>${lessons.length === 1 ? `The lesson of ${escape(where)}` : `Lesson 1 of ${lessons.length} in ${escape(where)}`}${mod ? `: ${escape(mod.title)}` : ""}.</p>
+      <p class="run-row plan-go"><a class="button" href="${escape(read(first.path))}" data-plan-go>Read this lesson</a></p>`,
+    { now, attrs: ` data-candidates="${attrJson(candidates)}" data-where="${escape(where)}"${mod ? ` data-where-title="${escape(mod.title)}"` : ""}` },
+  );
+};
+
+const drillStep = (course, view, now, today) => {
   const { snap } = view;
   if (!snap) return "";
   const id = snap.next;
   if (!id) {
     const allPassed = snap.done === snap.total;
-    return `<section class="next-up done" aria-labelledby="next-title"><h2 id="next-title" class="next-task">${allPassed ? "Course complete" : "Every core task has a record"}</h2>
-    <p>${
-      allPassed
-        ? `Every core drill and mock exam is done. Book the exam, keep your recall fresh with the self-check questions, and retake a mock a few days before it.`
-        : "Finish the partial passes listed here, then sit the mock exams again before you book the exam."
-    }</p></section>`;
+    return planStep(
+      "drill",
+      "Drill",
+      mark(allPassed ? "pass" : "partial"),
+      `<p class="plan-title">${allPassed ? "Course complete" : "Every core task has a record"}</p>
+      <p class="plan-note">${
+        allPassed
+          ? "Every core drill and mock exam is done. Book the exam, keep your recall fresh with the practice questions, and retake a mock a few days before it."
+          : "Finish the partial passes listed here, then sit the mock exams again before you book the exam."
+      }</p>`,
+      { done: true },
+    );
   }
-  const mod = course.modules.find((m) => m.core.includes(id));
-  const reading = mod.docs.map((d) => lessonItem(course.lessons.get(d))).join("");
   const sheet = course.drill(id);
-  const minutes = course.mock(id)?.minutes ?? (Number.isInteger(sheet.meta?.minutes) ? sheet.meta.minutes : null);
-  return `<section class="next-up" aria-labelledby="next-title">
-    <h2 id="next-title" class="next-kicker">Up next <span>in module ${escape(mod.id)}: ${escape(mod.title)}</span></h2>
-    <p class="next-task"><a href="${escape(taskHref(course, id))}"><span class="id">${escape(shortId(id))}</span> ${escape(taskName(course, id))}</a></p>
-    ${drillFacts(course, id, sheet.meta, minutes)}
-    <ol class="steps">
-      <li><span class="step-label">Read</span><ul class="lessons">${reading}</ul></li>
-      <li><span class="step-label">Do</span><p>Work through the task sheet without the hints first.</p></li>
-      <li><span class="step-label">Check</span><p>When you're done, ${
-        opts.check
-          ? `select <strong>Check ${escape(taskWord(course, id))}</strong> on the task sheet, or run <code>${escape(cliCheck(course, id))}</code>`
-          : checkPhrase(course, id)
-      }.</p></li>
-    </ol>
-    <p class="run-row"><a class="button" href="${escape(taskHref(course, id))}">Open ${isMock(id) ? escape(lowerFirst(taskName(course, id))) : `drill ${escape(id)}`}</a></p></section>`;
+  const mock = course.mock(id);
+  const minutes = mock?.minutes ?? (Number.isInteger(sheet.meta?.minutes) ? sheet.meta.minutes : null);
+  const name = isMock(id) ? lowerFirst(taskName(course, id)) : `drill ${id}`;
+  const link = (text) => `<a href="${escape(taskHref(course, id))}">${text}</a>`;
+  const title = `<span class="id">${escape(shortId(id))}</span> ${escape(taskName(course, id))}`;
+  // A core task passed today: the day's drill is done, and the next one is offered without the push.
+  const passed = course.modules.flatMap((m) => m.core).filter((t) => snap.records[t]?.status === "pass" && snap.records[t].date === today);
+  if (passed.length)
+    return planStep(
+      "drill",
+      isMock(passed.at(-1)) ? "Mock" : "Drill",
+      mark("pass"),
+      `<p class="plan-title">${escape(taskLabel(course, passed.at(-1)))} passed today</p>
+      <p class="plan-note">Next when you are ready: ${link(escape(isMock(id) ? name : `${name}: ${taskName(course, id)}`))}</p>`,
+      { done: true },
+    );
+  const facts = mock
+    ? `<p class="drill-facts">${[mock.questions ? `${mock.questions} questions` : "", minutes ? `${minutes} minutes` : ""].filter(Boolean).map((f) => `<span class="fact">${f}</span>`).join("")}</p>`
+    : drillFacts(course, id, sheet.meta, minutes);
+  return planStep(
+    "drill",
+    isMock(id) ? "Mock" : "Drill",
+    mark("none next"),
+    `<p class="plan-title">${link(title)}</p>${facts}
+      <p class="run-row plan-go"><a class="button" href="${escape(taskHref(course, id))}">Open ${escape(name)}</a></p>`,
+    { now },
+  );
 };
 
-export const dashboard = (course, view, { can = () => false, practice = "" } = {}) => {
+const todayPlan = (course, view, { practice = "", today = isoDay() } = {}) => {
   const { snap, issue } = view;
+  const mod = snap?.next ? course.modules.find((m) => m.core.includes(snap.next)) : null;
+  // The lessons of the module your next drill is in; with no drill record to go by, the course in order.
+  const docs = mod ? mod.docs : snap ? [] : course.modules.filter((m) => !isExtraModule(m)).flatMap((m) => m.docs);
+  const lessons = docs.map((d) => course.lessons.get(d));
+  const steps = [course.practice ? reviewStep() : "", readStep(lessons, mod, true), drillStep(course, view, !lessons.length, today)].join("");
+  const partials = snap ? course.modules.flatMap(moduleTasks).filter(({ id }) => snap.records[id]?.status === "partial") : [];
+  const exam = snap
+    ? `<div class="exam-day" data-exam data-left="${snap.total - snap.done}"><p class="exam-count" data-exam-count hidden></p><label class="exam-set"><span data-exam-label>When is your exam?</span><input type="date" data-exam-date></label></div>`
+    : "";
+  const side =
+    exam || practice || partials.length
+      ? `<div class="side">${exam}${practice}${
+          partials.length
+            ? `<section aria-labelledby="partial-title"><h2 id="partial-title">Partial passes to finish</h2><ul class="tasks">${partials.map((t) => taskItem(course, view, t)).join("")}</ul></section>`
+            : ""
+        }</div>`
+      : "";
+  return `<section class="today" aria-labelledby="today-title">
+    ${issue ? `<p class="issue" role="status">${escape(issue)}</p>` : ""}${snap?.warning ? `<p class="issue" role="status">${escape(snap.warning)}</p>` : ""}
+    <div class="${side ? "cols" : "cols one"}"><div class="main-col"><h1 id="today-title" class="today-kicker">Today<span class="today-date" data-today-date></span></h1>
+      ${steps ? `<ol class="plan" data-plan>${steps}</ol>` : ""}
+      <p class="plan-done" data-plan-done hidden>That is today's plan done. Come back tomorrow, or carry on with the course below.</p>
+      <p class="resume" id="resume-card" hidden>Last page you read: <a id="resume" href="/"></a></p></div>${side}</div></section>`;
+};
+
+// ---- Home: the course map ----
+// One row a module, folded: lessons read, drills passed, and how many of its questions you know
+// (study.js draws that against the pass mark). The module your next task is in is open.
+const moduleRow = (course, view, m) => {
+  const { snap } = view;
+  const passed = m.core.filter((id) => state(view, id) === "pass").length;
+  const complete = Boolean(snap) && m.core.length > 0 && passed === m.core.length;
+  const current = Boolean(snap?.next) && m.core.includes(snap.next);
+  const extra = isExtraModule(m);
+  const lessons = m.docs.map((d) => course.lessons.get(d));
+  const asked = course.asked?.modules.get(String(m.id)) ?? 0;
+  const drills = !m.core.length
+    ? `<span class="mod-none">${extra ? "Beyond the exam" : "No drills"}</span>`
+    : snap
+      ? `${passed} of ${m.core.length} <span class="mod-word">passed</span>`
+      : plural(m.core.length, "drill");
+  const know = course.asked?.total
+    ? `<span class="mod-fact mod-know"${asked ? ` data-know-module="${escape(m.id)}"` : ""}><span class="vh">Questions: </span>${asked ? `<span class="know-text">${plural(asked, "question")}</span>` : '<span class="mod-none">No questions</span>'}</span>`
+    : "";
+  const head = `<summary><span class="mod-num" aria-hidden="true">${complete ? CHECK : escape(m.id)}</span>
+      <h3><span class="vh">Module ${escape(m.id)}: </span>${escape(m.title)}${complete ? '<span class="vh">, module complete</span>' : ""}${current ? ' <span class="mod-here">You are here<span class="vh">: your next task is in this module</span></span>' : ""}</h3>
+      <span class="mod-fact mod-read"><span class="vh">Lessons: </span><span data-mod-read>${plural(lessons.length, "lesson")}</span></span>
+      <span class="mod-fact mod-drills"><span class="vh">Drills: </span>${drills}</span>${know}
+      ${art(m)}<span class="mod-chevron" aria-hidden="true"></span></summary>`;
+  const body = `<div class="mod-body"><ul class="lessons">${lessons.map((page) => lessonItem(page, { asked: course.asked?.lessons.get(page.path) ?? 0 })).join("")}</ul>
+      ${m.core.length ? `<ul class="tasks">${moduleTasks(m).map((t) => taskItem(course, view, t)).join("")}</ul>` : ""}
+      ${asked ? `<p class="mod-practise"><a class="button secondary" href="${escape(practiceHref({ scope: `module:${m.id}`, go: true }))}">Practise module ${escape(m.id)}</a><span class="mod-practise-note" data-practise-note="${escape(m.id)}"></span></p>` : ""}</div>`;
+  // Without a record there is no "current" module: the map is a plain table of contents, all open.
+  const fold = `<details${current || !snap ? " open" : ""}>${head}${body}</details>`;
+  return extra
+    ? `<li class="extra mod-extra" id="module-${escape(m.id)}"><div class="extra-in"><div class="mod">${fold}</div></div></li>`
+    : `<li class="mod${complete ? " complete" : ""}${current ? " current" : ""}" id="module-${escape(m.id)}">${fold}</li>`;
+};
+
+export const dashboard = (course, view, { practice = "", today } = {}) => {
+  const { snap } = view;
   const core = new Set(course.modules.flatMap((m) => m.core));
-  const all = course.modules.flatMap(moduleTasks);
-  const partials = snap ? all.filter(({ id }) => snap.records[id]?.status === "partial") : [];
   const twins = course.modules.some((m) => m.twins.length);
   const legend = `<ul class="legend" aria-label="Legend">
     <li>${mark("pass")}Passed</li><li>${mark("partial")}Partial pass</li><li>${mark("none")}Not passed yet</li>
-    <li>${mark("none next")}Up next</li>${twins ? `<li><span class="mark none twin" aria-hidden="true"></span>Optional twin, not counted in the ${snap?.total ?? "core"}</li>` : ""}</ul>`;
-  const hero = `<section class="hero" id="progress" aria-labelledby="progress-title"><div class="hero-top">${snap ? ring({ ...view, core }) : ""}<div class="hero-text">
-    <h1 id="progress-title">${escape(headline(course, { ...view, firstCore: course.modules.flatMap((m) => m.core)[0] }))}</h1>
-    ${issue ? `<p class="issue" role="status">${escape(issue)}</p>` : `<p class="pace" data-exam-pace hidden></p>`}${snap?.warning ? `<p class="issue" role="status">${escape(snap.warning)}</p>` : ""}</div>${
-      snap ? `<div class="exam-day" data-exam data-left="${snap.total - snap.done}"><p class="exam-count" data-exam-count hidden></p><label class="exam-set"><span data-exam-label>When is your exam?</span><input type="date" data-exam-date></label></div>` : ""
-    }</div>
-    ${snap ? strip(course, view) + legend : ""}</section>`;
-  const tools = course.tools.map(({ path, label, section }) => [path, label, section]);
-  const side = `<div class="side">
-    ${practice}
-    ${
-      partials.length
-        ? `<section aria-labelledby="partial-title"><h2 id="partial-title">Partial passes to finish</h2><ul class="tasks">${partials.map((t) => taskItem(course, view, t)).join("")}</ul></section>`
-        : ""
-    }
-    <section aria-labelledby="tools-title"><h2 id="tools-title">Course tools</h2><ul class="toolbox">${tools.map(([p, t, h]) => `<li>${anchor(p, t, h)}</li>`).join("")}<li><button type="button" class="linkish" data-find hidden>Find any page <kbd>/</kbd></button></li></ul></section></div>`;
-  const map = course.modules
-    .map((m) => {
-      const passed = m.core.filter((id) => state(view, id) === "pass").length;
-      const complete = snap && m.core.length > 0 && passed === m.core.length;
-      const current = Boolean(snap?.next) && m.core.includes(snap.next);
-      const count = isExtraModule(m)
-        ? "Optional extra beyond the exam: reading and hands-on, no drills"
-        : !m.core.length
-        ? "Reading and hands-on, no drills"
-        : snap
-          ? `${passed} of ${plural(m.core.length, "core task")} passed`
-          : plural(m.core.length, "core task");
-      const open = isExtraModule(m) ? `<li class="extra mod-extra" id="module-${escape(m.id)}"><div class="extra-in"><div class="mod">` : `<li class="mod${complete ? " complete" : ""}${current ? " current" : ""}" id="module-${escape(m.id)}">`;
-      return `${open}
-      <div class="mod-head"><span class="mod-num" aria-hidden="true">${complete ? CHECK : escape(m.id)}</span>
-      <h3><span class="vh">Module ${escape(m.id)}: </span>${escape(m.title)}</h3><p class="mod-count">${count}${complete ? '<span class="vh">, module complete</span>' : ""}${current ? '<span class="vh">, your next task is here</span>' : ""}</p>${art(m)}</div>
-      <div class="mod-body"><ul class="lessons">${m.docs.map((d) => lessonItem(course.lessons.get(d))).join("")}</ul>
-      ${m.core.length ? `<ul class="tasks">${moduleTasks(m).map((t) => taskItem(course, view, t)).join("")}</ul>` : ""}</div>${isExtraModule(m) ? "</div></div>" : ""}</li>`;
-    })
-    .join("");
-  const nextOpts = snap?.next ? runOptions(snap.next, { can }) : {};
-  const resume = `<p class="resume" id="resume-card" hidden>Last page you read: <a id="resume" href="/"></a></p>`;
-  return `${hero}<div class="cols"><div class="main-col">${nextUp(course, view, nextOpts)}${resume}</div>${side}</div>
-    <section class="course" id="course" aria-labelledby="course-title"><h2 id="course-title">Course map</h2>
-    <p class="course-intro">Read the lessons, then do the drills, module by module.${course.has("docs/00-roadmap.md") ? ` ${anchor("docs/00-roadmap.md", "The syllabus")} explains the route.` : ""}</p>
-    <ol class="map">${map}</ol></section>`;
+    <li>${mark("none next")}Up next</li>${twins ? `<li><span class="mark none twin" aria-hidden="true"></span>${course.modules.some((m) => m.twins.some(isMock)) ? "Optional" : "Optional twin"}, not counted in the ${snap?.total ?? "core"}</li>` : ""}</ul>`;
+  const tools = `<section class="course-tools" aria-labelledby="tools-title"><h2 id="tools-title">Course tools</h2><ul class="toolbox">${course.tools.map(({ path, label, section }) => `<li>${anchor(path, label, section)}</li>`).join("")}<li><button type="button" class="linkish" data-find hidden>Find any page <kbd>/</kbd></button></li></ul></section>`;
+  const heads = `<p class="map-heads" aria-hidden="true"><span>Module</span><span>Lessons</span><span>Drills</span>${course.asked?.total ? "<span data-know-head>Questions</span>" : ""}</p>`;
+  return `${todayPlan(course, view, { practice, today })}
+    <section class="course${course.asked?.total ? " asks" : ""}" id="course" aria-labelledby="progress-title">
+    <div class="course-head" id="progress">${snap ? ring({ ...view, core }) : ""}<div class="course-text">
+      <h2 id="progress-title"><span class="vh">Course map: </span>${escape(headline(course, { ...view, firstCore: course.modules.flatMap((m) => m.core)[0] }))}</h2>
+      <p class="pace" data-exam-pace hidden></p>
+      <p class="course-intro">${course.asked?.total ? "Read the lessons, practise their questions, then do the drills, module by module." : "Read the lessons, then do the drills, module by module."}${course.has("docs/00-roadmap.md") ? ` ${anchor("docs/00-roadmap.md", "The syllabus")} explains the route.` : ""}</p></div>
+      <button type="button" class="quiet map-all" data-map-all hidden aria-pressed="false">Open every module</button></div>
+    ${snap ? strip(course, view) + legend : ""}
+    ${heads}<ol class="map">${course.modules.map((m) => moduleRow(course, view, m)).join("")}</ol>
+    ${tools}</section>`;
 };
 
 // "Mock exam A" reads "mock exam A" mid-sentence: only the first letter changes.
@@ -616,7 +801,7 @@ export const statusPlate = (course, view, id, { can = () => false, minutes = nul
       : "";
   return `<section class="plate ${st}${next ? " next" : ""}" id="plate" data-plate="${escape(id)}" aria-labelledby="plate-title"><span class="plate-mark">${mark(st + (next ? " next" : ""))}</span>
     <div class="plate-body"><h2 id="plate-title" class="plate-title">${title}</h2><p class="plate-text">${text}</p>
-    ${twin ? `<p class="plate-note">Optional twin: it doesn't count toward the ${view.snap?.total ?? "core"} core tasks or change your next step.</p>` : ""}${
+    ${twin ? `<p class="plate-note">${isMock(id) ? "Optional mock exam" : "Optional twin"}: it doesn't count toward the ${view.snap?.total ?? "core"} core tasks or change your next step.</p>` : ""}${
       st === "unknown" ? "" : runRow(course, id, st, opts, { before: onward, extra: questionsMock(course, id) ? takeMock(course, id) : timerButton(course, id, minutes) })
     }${elsewhere}</div>${st === "pass" ? '<span class="stamp" aria-hidden="true">Passed</span>' : ""}</section>`;
 };
@@ -644,6 +829,16 @@ const KIND_WORDS = {
   "claude-api": "Calls the Claude API",
 };
 
+// A drill proves you can do it; the exam also asks about it. One line under the check offers the
+// questions on the drill's own exam tasks.
+const drillPractice = (course, id, meta) => {
+  if (!meta || isMock(id)) return "";
+  const asked = (Array.isArray(meta.tasks) ? meta.tasks : []).map(String).filter((t) => course.asked?.tasks.has(t));
+  if (!asked.length) return "";
+  const link = (t) => `<a href="${escape(practiceHref({ scope: `task:${t}`, go: true }))}">${plural(course.asked.tasks.get(t), "question")} on exam task ${escape(t)}</a>`;
+  return `<p class="drill-practise">The exam asks about this too. Practise ${asked.map(link).join(" or ")}.</p>`;
+};
+
 const drillFacts = (course, id, meta, minutes) => {
   if (!meta || isMock(id)) return "";
   const chips = [];
@@ -655,7 +850,40 @@ const drillFacts = (course, id, meta, minutes) => {
   return chips.length ? `<p class="drill-facts">${chips.join("")}</p>` : "";
 };
 
-export const reader = (course, page, rendered, view, { can = () => false, minutes = null, solution } = {}) => {
+// The end of a lesson is one path, each step under the mark it earns: tick the lesson as read,
+// practise its questions, then go on to the next lesson, or to the module's drill after its last one.
+// The onward link is rel="next", so `n` follows the same path.
+const lessonEnding = (course, view, { mod, lessonPath, practice, before, after }) => {
+  const next = after ? course.lessons.get(after) : null;
+  const prev = before ? course.lessons.get(before) : null;
+  const openDrill = mod?.core.find((t) => state(view, t) !== "pass") ?? null;
+  // After a module's last lesson comes its first drill not yet passed.
+  const toDrill = openDrill && !(after && mod.docs.includes(after)) ? openDrill : null;
+  const lessonLink = (page, rel) => `<a rel="${rel}" href="${escape(read(page.path))}">${escape(page.title)}</a>`;
+  const drills = mod?.core.length
+    ? `<p class="path-sub">${toDrill ? "All the drills of this module" : openDrill ? "Then the drills of this module" : "The drills of this module"}</p><ul class="tasks">${moduleTasks(mod).map((t) => taskItem(course, view, t)).join("")}</ul>`
+    : "";
+  const onward = toDrill
+    ? `<li class="path-step path-on" data-task="${escape(toDrill)}">${mark(state(view, toDrill) + (upNext(view, toDrill) ? " next" : ""))}<div class="path-body">
+        <p class="path-label">${isMock(toDrill) ? "Now sit the mock exam" : "Now use it in a drill"}</p>
+        <p class="path-title"><a href="${escape(taskHref(course, toDrill))}"><span class="id">${escape(shortId(toDrill))}</span> ${escape(taskName(course, toDrill))}</a></p>
+        ${drills}${next ? `<p class="path-also">Or read on: ${lessonLink(next, "next")}</p>` : ""}</div></li>`
+    : next
+      ? `<li class="path-step path-on">${mark("round", ` data-lesson="${escape(next.path)}"`)}<div class="path-body">
+        <p class="path-label">Next lesson</p><p class="path-title">${lessonLink(next, "next")}</p>${drills}</div></li>`
+      : `<li class="path-step path-on">${mark("round")}<div class="path-body">
+        <p class="path-label">That was the last lesson</p><p class="path-title"><a href="/#course">Back to the course map</a></p>${drills}</div></li>`;
+  return `<section class="lesson-end" aria-labelledby="end-title"><h2 id="end-title">After this lesson</h2>
+    <ol class="path">
+      <li class="path-step path-read"><label class="read-toggle" hidden><input type="checkbox" class="vh" data-read-toggle="${escape(lessonPath)}">${mark("round", ` data-lesson="${escape(lessonPath)}"`)}<span class="read-words">I've read this lesson</span></label>
+        <p class="muted">Read marks are saved in this browser only. Drills record your real progress.</p></li>
+      ${practice ? `<li class="path-step path-practise">${mark("none", " data-know-mark")}<div class="path-body">${practice}</div></li>` : ""}
+      ${onward}
+    </ol>
+    ${prev ? `<p class="path-back">Previous lesson: ${lessonLink(prev, "prev")}</p>` : ""}</section>`;
+};
+
+export const reader = (course, page, rendered, view, { can = () => false, minutes = null, solution, practice = "" } = {}) => {
   const id = taskOf(course, page.path) ?? undefined;
   const solutionPath = id && !isMock(id) ? `drills/solutions/${id}` : null;
   const lesson = /^docs\/(\d\d)-[^/]+\.md$/.exec(page.path)?.[1];
@@ -699,10 +927,14 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
   const readChip = lesson
     ? `<p class="read-chip" data-read-chip="${escape(lessonPath)}" hidden>${mark("round read")}You marked this lesson as read</p>`
     : "";
+  // Where you stopped reading last time, offered rather than jumped to (study.js keeps the place).
+  const resume = lesson
+    ? `<p class="resume-here" data-resume hidden><span data-resume-text></span> <button type="button" class="linkish" data-resume-go>Carry on from there</button></p>`
+    : "";
   const console_ = id && (opts.check || opts.record) ? runConsole : "";
   const facts = id ? drillFacts(course, id, page.meta, minutes) : "";
   const meta = readTime || extraNote || facts ? `<div class="page-meta">${facts}${readTime}${extraNote}</div>` : "";
-  const head = `<div class="page-head">${crumb}${h1}${meta}${extraPage}${id ? statusPlate(course, view, id, { can, minutes }) + console_ : readChip}</div>`;
+  const head = `<div class="page-head">${crumb}${h1}${meta}${extraPage}${id ? statusPlate(course, view, id, { can, minutes }) + console_ : readChip + resume}</div>`;
 
   const passed = mod ? mod.core.filter((t) => state(view, t) === "pass").length : 0;
   const moduleNav = mod
@@ -720,10 +952,12 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
           : ""
       }<p class="rail-back"><a href="/#module-${escape(mod.id)}">Course map</a></p></nav></details>`
     : "";
+  // The module's own part of the reading list, or the list itself where it has none.
+  const further = mod ? headingId(`Module ${mod.id}: ${mod.title}`) : "";
   const related =
     id && mod
       ? `<nav class="related" aria-label="Related reading"><p class="rail-sub">Related reading</p>
-    <ul class="lessons">${mod.docs.map((d) => lessonItem(course.lessons.get(d))).join("")}${course.has("docs/references.md") ? `<li class="plain">${anchor("docs/references.md", "Manuals and further reading", headingId(`Module ${mod.id}: ${mod.title}`))}</li>` : ""}</ul></nav>`
+    <ul class="lessons">${mod.docs.map((d) => lessonItem(course.lessons.get(d))).join("")}${course.has("docs/references.md") ? `<li class="plain">${anchor("docs/references.md", "Manuals and further reading", course.hasSection("docs/references.md", further) ? further : "")}</li>` : ""}</ul></nav>`
       : "";
   const toc =
     sections.length >= 2
@@ -731,7 +965,7 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
           .map(([hid, text, extra]) => `<li${extra || isExtraModule(mod) ? ' class="extra"' : ""}><a href="#${escape(encodeURIComponent(hid))}">${text}</a></li>`)
           .join("")}</ul></nav>`
       : "";
-  const rail = moduleNav || related || toc ? `<aside class="rail" id="side-menu">${moduleNav || related ? `<div class="rail-main">${moduleNav}${related}</div>` : ""}${toc}</aside>` : "";
+  const rail = moduleNav || related || toc ? `<aside class="rail" id="side-menu" aria-label="Contents"><p class="sheet-head"><span>Contents</span><button type="button" class="quiet" data-sheet-close>Close</button></p>${moduleNav || related ? `<div class="rail-main">${moduleNav}${related}</div>` : ""}${toc}</aside>` : "";
 
   const command = id ? cliCheck(course, id) : "";
   const workDir = id && !isMock(id) ? `work/${id}/` : "";
@@ -755,34 +989,18 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
   const index = core.indexOf(id);
   const pagerLink = (t, rel) =>
     `<a class="${rel}" rel="${rel}" href="${escape(taskHref(course, t))}" data-task="${escape(t)}"><span class="pager-label">${rel === "prev" ? "Previous" : "Next"} core task</span><span class="pager-title">${mark(state(view, t) + (upNext(view, t) ? " next" : ""))}<span class="id">${escape(shortId(t))}</span> ${escape(taskName(course, t))}<span class="vh">: ${WORDS[state(view, t)]}</span></span></a>`;
-  // Lessons turn like pages, in course order; a module beyond the exam only from inside it.
-  const reading = course.modules.filter((m) => !isExtraModule(m) || m === mod).flatMap((m) => m.docs);
-  const at = lesson ? reading.indexOf(lesson) : -1;
-  const lessonLink = (d, rel) => {
-    const p = course.lessons.get(d);
-    return `<a class="${rel}" rel="${rel}" href="${escape(read(p.path))}"><span class="pager-label">${rel === "prev" ? "Previous" : "Next"} lesson</span><span class="pager-title">${mark("round", ` data-lesson="${escape(p.path)}"`)}${escape(p.title)}</span></a>`;
-  };
   const pager =
     index >= 0
       ? `<nav aria-label="Core drill navigation" class="pager">${index > 0 ? pagerLink(core[index - 1], "prev") : ""}${index + 1 < core.length ? pagerLink(core[index + 1], "next") : ""}</nav>`
-      : at >= 0 && reading.length > 1
-        ? `<nav aria-label="Lesson navigation" class="pager">${at > 0 ? lessonLink(reading[at - 1], "prev") : ""}${at + 1 < reading.length ? lessonLink(reading[at + 1], "next") : ""}</nav>`
-        : "";
+      : "";
 
-  const lessonEnd = lesson
-    ? `<section class="lesson-end" aria-label="After this lesson"><label class="read-toggle" hidden><input type="checkbox" class="vh" data-read-toggle="${escape(lessonPath)}">${mark("round", ` data-lesson="${escape(lessonPath)}"`)}I've read this lesson</label>
-    <p class="muted">Read marks are saved in this browser only. Drills record your real progress.</p>
-    ${
-      mod?.core.length
-        ? `<h2>Practise it</h2><ul class="tasks">${moduleTasks(mod)
-            .map((t) => taskItem(course, view, t))
-            .join("")}</ul>`
-        : ""
-    }</section>`
-    : "";
+  // Lessons turn like pages, in course order; a module beyond the exam only from inside it.
+  const reading = course.modules.filter((m) => !isExtraModule(m) || m === mod).flatMap((m) => m.docs);
+  const at = lesson ? reading.indexOf(lesson) : -1;
+  const lessonEnd = lesson ? lessonEnding(course, view, { mod, lessonPath, practice, before: at > 0 ? reading[at - 1] : null, after: at >= 0 && at + 1 < reading.length ? reading[at + 1] : null }) : "";
 
   const content = isExtraModule(mod)
     ? `<section class="extra"><div class="extra-in">${rest}${lessonEnd}</div></section>`
     : `${rest}${lessonEnd}`;
-  return `<div class="page${rail ? " with-rail" : ""}${rail && !moduleNav && !related ? " toc-only" : ""}">${head}${rail}<article class="reading">${content}${actions}${pager}</article></div>`;
+  return `<div class="page${rail ? " with-rail" : ""}${rail && !moduleNav && !related ? " toc-only" : ""}">${head}${rail}<article class="reading">${content}${actions}${id ? drillPractice(course, id, page.meta) : ""}${pager}</article></div>`;
 };

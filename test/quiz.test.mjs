@@ -31,16 +31,32 @@ test('quiz asks, explains every option, and logs each answer as it goes', async 
   assert.match(run.stdout, /Not quite: the answer is A\./);
   assert.match(run.stdout, /Read: docs\/20-shell-scripts\.md#20-scripts-that-fail-well/);
   assert.match(run.stdout, /Answer with one letter from A to D\./);
-  assert.match(run.stdout, /Skipped: it stays due\./);
-  assert.match(run.stdout, /2 answered, 1 right\./);
+  assert.match(run.stdout, /Skipped: it comes back in a later round\./);
+  assert.match(run.stdout, /2 answered, 1 right\. 0 due for review now, 7 not seen yet\./);
   const { events } = await readReviews(env.COURSE_REVIEWS);
   assert.deepEqual(events.map(e => [e.qid, e.correct, e.mode]), [['d1-additional-properties', true, 'practice'], ['d2-arg-count', false, 'practice']]);
-  // Scoped and due-only: what was just answered is not due again today.
-  const due = cli(root, ['quiz', 'd1', '--due', '--in-order', '--n', '20'], env, '');
-  assert.doesNotMatch(due.stdout, /additional properties/i);
-  assert.match(due.stdout, /· Tool design ·/);
-  assert.doesNotMatch(due.stdout, /· Shell automation ·/);
+  // Scoped to a domain, new ones only: what was just answered is left out.
+  const fresh = cli(root, ['quiz', 'd1', '--new', '--in-order', '--n', '20'], env, '');
+  assert.doesNotMatch(fresh.stdout, /additional properties/i);
+  assert.match(fresh.stdout, /· Tool design ·/);
+  assert.doesNotMatch(fresh.stdout, /· Shell automation ·/);
+  // Nothing answered today is due today; the one missed can be won back at once.
+  assert.match(cli(root, ['quiz', '--due'], env, '').stdout, /Nothing is due\./);
+  assert.match(cli(root, ['quiz', '--missed'], env, '').stdout, /Question 1 of 1 · Shell automation/);
+  assert.match(cli(root, ['quiz', '--due', '--new'], env).stderr, /--due and --new: choose one/);
+  // A lesson's number asks that lesson's questions.
+  const lesson = cli(root, ['quiz', '20', '--n', '20'], env, '');
+  assert.match(lesson.stdout, /Question 1 of 3 · Shell automation/);
   assert.match(cli(root, ['quiz', 'd7'], env).stderr, /d7 is neither a domain \(d1, d2\) nor a task statement/);
+});
+
+test('a letter with a question mark is a guess: right counts, but it comes back like a miss', async t => {
+  const { root, env } = await setup(t);
+  const run = cli(root, ['quiz', '--in-order', '--n', '2'], env, 'c?\nb ?\n');
+  assert.match(run.stdout, /Correct\.[\s\S]*A right guess comes back tomorrow, like a miss\./);
+  const { events } = await readReviews(env.COURSE_REVIEWS);
+  assert.deepEqual(events.map(e => [e.correct, e.guess]), [[true, true], [false, true]]);
+  assert.match(cli(root, ['reviews'], env).stdout, /0 due for review now, 2 to win back, 7 of 9 not seen yet\./);
 });
 
 test('a passing mock records progress, every question goes to review, and a failing one exits 1', async t => {
@@ -61,8 +77,8 @@ test('a passing mock records progress, every question goes to review, and a fail
   assert.match(fail.stdout, /What you missed:/);
   const { events } = await readReviews(env.COURSE_REVIEWS);
   assert.equal(events.filter(e => e.mode === 'mock').length, 10);
-  // Mock questions met in a mock join review (missed, so due tomorrow); the 9 unseen practice questions are due now.
-  assert.match(cli(root, ['reviews'], env).stdout, /9 of 14 questions in review are due now \(including mock questions you have met\)/);
+  // Mock questions met in a mock join review (missed, so due tomorrow); the 9 practice questions are still new.
+  assert.match(cli(root, ['reviews'], env).stdout, /0 due for review now, 5 to win back, 9 of 14 not seen yet \(including mock questions you have met\)\./);
   assert.match(cli(root, ['mock', 'mock-z'], env).stderr, /usage: bin\/course mock ID, one of: mock-b/);
 });
 
@@ -120,8 +136,8 @@ test('an answer typed after the deadline is discarded, and the mock still submit
   assert.match(r.out, /Time is up\. That answer came too late/);
   assert.match(r.out, /Score: 0 of 5/);
   const { events } = await readReviews(r.env.COURSE_REVIEWS);
-  assert.equal(events.length, 5);
-  assert.ok(events.every(e => !e.correct));
+  // Question 1 is a miss; the four that were never reached are not.
+  assert.deepEqual(events.map(e => e.correct), [false]);
 });
 
 test('the mock submits at the deadline without waiting for an answer', async t => {
@@ -155,5 +171,6 @@ test('quitting a mock asks: abandon records nothing, submit scores the answered 
     script: async ({ input, right }) => input.end(`${right[0]}\n${right[1]}\nq\ns\n`),
   });
   assert.match(submitted.out, /Score: 2 of 5/);
-  assert.equal((await readReviews(submitted.env.COURSE_REVIEWS)).events.filter(e => e.mode === 'mock').length, 5);
+  // The two answers and the question on screen when it was stopped; the two after it were never shown.
+  assert.deepEqual((await readReviews(submitted.env.COURSE_REVIEWS)).events.filter(e => e.mode === 'mock').map(e => e.correct).sort(), [false, true, true]);
 });

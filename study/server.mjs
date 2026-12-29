@@ -10,9 +10,9 @@ import { assembleForms } from "../lib/mockform.mjs";
 import { parseBank } from "../lib/questions.mjs";
 import { addReviews, readReviews, reviewsFile } from "../lib/reviews.mjs";
 import { validEvent } from "./public/practice.mjs";
-import { bankData, bankSummary, mockPage, practicePage, practiceSummary } from "./practice-views.mjs";
+import { bankData, bankSummary, lessonPractice, mockPage, practicePage, practiceSummary } from "./practice-views.mjs";
 import { mergeRecords, progressFile, progressSnapshot, readProgress } from "../lib/progress.mjs";
-import { layout, indexCourse, reader, dashboard, welcome, notFound, statusPlate, ministrip, recordLine, taskStates, targetMinutes, taskOf } from "./views.mjs";
+import { layout, indexCourse, reader, dashboard, welcome, notFound, practiceIndex, statusPlate, ministrip, recordLine, taskStates, targetMinutes, taskOf } from "./views.mjs";
 import { createRunner } from "./runner.mjs";
 
 const token = () => randomBytes(32).toString("hex");
@@ -44,6 +44,7 @@ const font = (file, family = "atkinson-hyperlegible-") => {
 };
 const assets = new Map([
   ["/assets/study.css", ["text/css", "./public/study.css"]],
+  ["/assets/practice.css", ["text/css", "./public/practice.css"]],
   ["/assets/study.js", ["text/javascript", "./public/study.js"]],
   ["/assets/search.mjs", ["text/javascript", "./public/search.mjs"]],
   ["/assets/practice.js", ["text/javascript", "./public/practice.js"]],
@@ -100,6 +101,8 @@ export const startStudy = async ({
     console.warn(`${bank.problems.length} question file problem(s): those questions are left out. Run bin/course audit.`);
   const { forms, problems: formProblems } = assembleForms(config, bank);
   course.practice = bank.questions.size > 0;
+  // Where the practice questions are, so any page can link to a session of them (Find, the course map).
+  course.asked = practiceIndex(course, bank.questions.values());
   const reviewLog = readOnly ? null : (reviews ?? reviewsFile(config));
   const answers = async () => (reviewLog ? (await readReviews(reviewLog)).events : []);
   const save = readOnly ? null : "/reviews";
@@ -134,6 +137,11 @@ export const startStudy = async ({
     ministrip: ministrip(course, view, id),
     states: view.snap ? taskStates(course, view) : null,
   });
+  // What Find searches inside the lessons: asked for once, when Find is first opened.
+  const inside = JSON.stringify([...catalog.sections].map(([path, sections]) => ({
+    href: catalog.link(path), title: catalog.pages.get(path).title,
+    sections: sections.map(({ id, title, extra, often, words }) => [id, title, often, words, extra ? 1 : 0]),
+  })));
   const staticFiles = new Map();
   const missingFonts = [];
   await Promise.all(
@@ -204,6 +212,7 @@ export const startStudy = async ({
         return text(403, "Same-origin requests only.");
       if (req.method === "GET" && staticFiles.has(url))
         return send(200, ...staticFiles.get(url));
+      if (req.method === "GET" && url === "/find.json") return send(200, "application/json", inside);
       // Diagrams from the manifest only. An SVG shown through <img> runs no scripts.
       if (req.method === "GET" && url.startsWith("/image/")) {
         let path;
@@ -233,7 +242,7 @@ export const startStudy = async ({
       }
       if (req.method === "GET" && (url === "/" || url === "/dashboard")) {
         const view = await progressView();
-        const practice = course.practice ? practiceSummary(bankSummary(config, bank, { events: await answers(), save })) : "";
+        const practice = course.practice ? practiceSummary(bankSummary(config, bank, catalog, { events: await answers(), save })) : "";
         return send(
           200,
           "text/html",
@@ -249,9 +258,10 @@ export const startStudy = async ({
           }),
         );
       }
-      if (req.method === "GET" && url === "/practice" && course.practice) {
+      // A link may set the page to a lesson, a domain or a kind (practiceHref); the browser reads that.
+      if (req.method === "GET" && /^\/practice(\?|$)/.test(url) && course.practice) {
         const view = await progressView();
-        const data = bankData(config, bank, catalog, { events: await answers(), save });
+        const data = bankData(config, bank, catalog, { events: await answers(), save, forms: Object.fromEntries([...forms].map(([id, form]) => [id, form.items])) });
         return send(200, "text/html", layout("Practice questions", practicePage(course, config, data, { readOnly }), {
           source, csrf, course, view, extras, environment, page: "practice", scripts: ["/assets/practice.js"],
         }));
@@ -262,7 +272,7 @@ export const startStudy = async ({
         const view = await progressView();
         const form = forms.get(mock.id) ?? null;
         const items = form ? form.items.map((id) => bank.questions.get(id)) : [];
-        const data = bankData(config, bank, catalog, { events: await answers(), save, items });
+        const data = bankData(config, bank, catalog, { events: await answers(), save, items, forms: form ? { [mock.id]: form.items } : {} });
         const problem = formProblems.find((p) => p.startsWith(`${mock.id}:`)) ?? null;
         return send(200, "text/html", layout(mock.title, mockPage(course, config, mock, form, data, { readOnly, problem }), {
           source, csrf, course, view, extras, environment, page: `mock/${mock.id}`, here: mock.id, scripts: ["/assets/practice.js"],
@@ -301,15 +311,20 @@ export const startStudy = async ({
         const mock = config.mocks.find((m) => m.id === here);
         if (here) targets.set(here, targetMinutes(html, { ...page.meta, ...(mock?.minutes ? { minutes: mock.minutes } : {}) }));
         const solution = here ? solutionListing(here) : undefined;
+        // A lesson ends with its own questions.
+        const own = (q) => q.lesson?.split("#")[0] === path;
+        const asks = course.practice && page.path.startsWith("docs/") && [...bank.questions.values()].some((q) => own(q) && q.pool === "practice");
+        const practice = asks ? lessonPractice(bankSummary(config, bank, catalog, { events: await answers(), save, only: own }), path) : "";
         const body = reader(course, page, html, view, {
           can,
+          practice,
           minutes: here ? targets.get(here) : null,
           solution,
         });
         return send(
           200,
           "text/html",
-          layout(page.title, body, { source, csrf, page: path, course, view, here, extras, environment }),
+          layout(page.title, body, { source, csrf, page: path, course, view, here, extras, environment, scripts: asks ? ["/assets/practice.js"] : [] }),
         );
       }
       if (req.method === "POST" && url.startsWith("/run/")) {

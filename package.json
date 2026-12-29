@@ -1,6 +1,6 @@
 {
   "name": "course-forge-engine",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "Course-agnostic study app and drill harness for course-forge study courses. Courses install it from GitHub by version tag.",
@@ -36,6 +36,7 @@
   ],
   "scripts": {
     "test": "node --test 'test/*.test.mjs'",
+    "test:browser": "node --test 'test/browser/*.test.mjs'",
     "demo": "bash scripts/demo.sh check",
     "demo:study": "bash scripts/demo.sh study"
   },
@@ -52,5 +53,8 @@
     "markdown-it": "15.0.3",
     "sanitize-html": "2.18.2",
     "yaml": "2.8.3"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
   }
 }

@@ -7,6 +7,9 @@
     return values.includes(value) ? value : null;
   };
   const root = document.documentElement;
+  // Scripts run here: the style sheet may then lay out what they complete (today's plan, the
+  // Contents sheet) without it showing half-done first.
+  root.classList.add("js");
   const theme = saved("theme", ["light", "dark"]);
   const text = saved("text", ["small", "large"]);
   if (theme) root.dataset.theme = theme;

@@ -21,7 +21,7 @@ const answer = (question, correct, days, mode = 'practice') => newEvent(question
 test('Leitner boxes: a right answer when due moves up, early review proves nothing, a miss goes back to box 1', () => {
   const a = q('a');
   const box = events => reviewState(events, [a]).get('a');
-  assert.deepEqual(box([]), { box: 0, due: 0, last: null, seen: 0, right: 0, lastCorrect: null });
+  assert.deepEqual(box([]), { box: 0, due: 0, last: null, seen: 0, right: 0, lastCorrect: null, guessed: false });
   assert.ok(isDue(box([]), T0));
   const e1 = answer(a, true, 0);
   assert.equal(box([e1]).box, 1);
@@ -63,7 +63,7 @@ test('an answer is right only when it picks exactly the right options', () => {
   assert.ok(!isCorrect(q('s'), []));
 });
 
-test('a practice set puts due questions first, mixes domains, and honours due-only', () => {
+test('a practice set puts due questions first and mixes domains', () => {
   const qs = [q('a1'), q('a2'), q('a3'), q('a4'), q('b1', 'd2'), q('b2', 'd2')];
   const events = [answer(qs[0], false, 0), answer(qs[1], true, 0), answer(qs[4], false, 0)];
   const states = reviewState(events, qs);
@@ -73,12 +73,18 @@ test('a practice set puts due questions first, mixes domains, and honours due-on
   assert.equal(set.length, 4);
   assert.deepEqual(new Set(set.slice(0, 2).map(x => x.domain)), new Set(['d1', 'd2']), 'interleaved');
   assert.ok(set.filter(x => states.get(x.id).seen).length >= 3, 'answered-and-due first');
-  const dueOnly = practiceSet(qs, states, { count: 10, now, dueOnly: true, random: seeded('x') });
-  // Due: the three answered ones, plus the never-seen ones (box 0 is due at once).
-  assert.equal(dueOnly.length, 6);
-  const notYet = practiceSet(qs, reviewState(events, qs), { count: 10, now: T0 + 0.5 * DAY, dueOnly: true });
-  assert.deepEqual(notYet.map(x => x.id).sort(), ['a3', 'a4', 'b2']);
   assert.deepEqual(practiceSet(qs, states, { count: 10, filter: x => x.domain === 'd2', now }).map(x => x.domain), ['d2', 'd2']);
+});
+
+test('every due review is in a practice set before any new question, whatever its domain', () => {
+  // Seven due in one domain, none in the other two: new questions must not push them out.
+  const old = Array.from({ length: 7 }, (_, i) => q(`a${i}`));
+  const fresh = ['d2', 'd3'].flatMap(d => Array.from({ length: 9 }, (_, i) => q(`${d}-${i}`, d)));
+  const states = reviewState(old.map(x => answer(x, false, 0)), [...old, ...fresh]);
+  const set = practiceSet([...fresh, ...old], states, { count: 10, now: T0 + 2 * DAY, random: seeded('y') });
+  assert.equal(set.length, 10);
+  assert.equal(set.filter(x => x.domain === 'd1').length, 7);
+  assert.deepEqual(new Set(set.slice(0, 3).map(x => x.domain)), new Set(['d1', 'd2', 'd3']), 'and they are still asked in turns');
 });
 
 test('mock questions join review only after a mock has shown them', () => {
@@ -94,7 +100,7 @@ test('readiness weighs what is unknown by the domain\'s share of the exam', () =
   assert.equal(r.recommend, 'd1');
   const known = [answer(qs[0], true, 0), answer(qs[1], true, 0)];
   r = readiness(domains, qs, reviewState(known, qs));
-  assert.deepEqual(r.rows[0], { id: 'd1', name: 'Tools', weight: 60, total: 2, seen: 2, right: 2, accuracy: 1, gap: 0 });
+  assert.deepEqual(r.rows[0], { id: 'd1', name: 'Tools', weight: 60, total: 2, seen: 2, right: 2, guessed: 0, accuracy: 1, gap: 0 });
   assert.equal(r.recommend, 'd2');
 });
 

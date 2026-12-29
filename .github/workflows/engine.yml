@@ -1,4 +1,5 @@
-# Every push: the engine's tests, and the demo course's audit and selftest on this engine.
+# Every push: the engine's tests, and the demo course's audit and selftest on this engine. When a push
+# to main carries a version that has no tag yet, it is tagged once the tests pass: that is the release.
 name: engine
 on: [push, pull_request, workflow_dispatch]
 permissions:
@@ -13,4 +14,22 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm test
+      - run: npm run test:browser
       - run: npm run demo
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the version in package.json, if it is new
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "$tag exists already: nothing to release"
+          else
+            git tag "$tag" && git push origin "refs/tags/$tag"
+          fi

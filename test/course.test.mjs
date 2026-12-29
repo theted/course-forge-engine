@@ -33,7 +33,7 @@ test('a broken manifest names the field instead of silently changing the course'
     [demoYaml.replace('weight: 40', 'weight: 30'), /weights add up to 90, not 100/],
     [demoYaml.replace('"2.1": Write', '"1.1": Write'), /task 1\.1 is listed twice/],
     [demoYaml.replace('core: ["02"]', 'core: ["01"]'), /"01" is listed twice/],
-    [demoYaml.replace('twins: ["03"]', 'twins: [mock-a]'), /"mock-a" is listed twice|only drills can be twins/],
+    [demoYaml.replace('twins: ["03"]', 'twins: [mock-a]'), /"mock-a" is listed twice/],
     [demoYaml.replace('core: [mock-a, mock-b]', 'core: [mock-c, mock-b]'), /"mock-c" is neither a drill id/],
     [demoYaml.replace('core: [mock-a, mock-b]', 'core: [mock-b]'), /mocks: mock-a is not in any module/],
     [demoYaml.replace('questions: 5', 'questions: many'), /mocks\[1\]\.questions/],
