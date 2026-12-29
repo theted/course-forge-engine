@@ -119,6 +119,8 @@
 }
 html {
   scrollbar-color: var(--rule-strong) var(--paper);
+  /* Room for the sticky header above whatever a link lands on. (Headings add no margin of their
+     own: the two stacked, and a section opened from "On this page" began a third of the way down.) */
   scroll-padding-top: calc(var(--bar) + 1.25rem);
 }
 body {
@@ -1934,6 +1936,22 @@ li.plain {
   font-size: 0.93rem;
   color: var(--ink-2);
 }
+/* Where you stopped last time: an offer, in the accent, that one click takes up. */
+.resume-here {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.7rem;
+  margin: 1rem 0 0;
+  padding: 0.55rem 1rem;
+  border-left: 4px solid var(--accent);
+  border-radius: 0 var(--r-m) var(--r-m) 0;
+  background: var(--accent-tint);
+  font-size: 0.96rem;
+}
+.resume-here .linkish {
+  font-weight: 650;
+}
 
 /* ---------- Reader: the side menu and "On this page" ---------- */
 .rail {
@@ -2042,6 +2060,11 @@ li.plain {
 .toc a:hover {
   color: var(--ink);
 }
+/* The sections you have read keep a lighter stroke of the accent, so the edge fills down the
+   list as you go; the one you are in is the full stroke. */
+.toc .past a {
+  border-left-color: color-mix(in srgb, var(--accent) 55%, var(--rule));
+}
 .toc a[aria-current="true"] {
   color: var(--ink);
   border-left-color: var(--accent);
@@ -2073,9 +2096,6 @@ li.plain {
 }
 .reading strong {
   font-weight: 720;
-}
-.reading :is(h2, h3, h4)[id] {
-  scroll-margin-top: calc(var(--bar) + 1.25rem);
 }
 .reading h2 {
   margin-top: 2.4em;
@@ -2227,8 +2247,10 @@ table {
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
   background:
-    linear-gradient(to right, var(--under, var(--paper)) 30%, transparent) left / 2.5rem 100% no-repeat local,
-    linear-gradient(to left, var(--under, var(--paper)) 30%, transparent) right / 2.5rem 100% no-repeat local,
+    /* The covers overhang by a pixel: a table a fraction of a pixel short must not show a sliver
+       of the shadows under them. */
+    linear-gradient(to right, var(--under, var(--paper)) 30%, transparent) -1px 0 / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--under, var(--paper)) 30%, transparent) calc(100% + 1px) 0 / 2.5rem 100% no-repeat local,
     linear-gradient(to right, var(--shadow), transparent) left / 0.9rem 100% no-repeat scroll,
     linear-gradient(to left, var(--shadow), transparent) right / 0.9rem 100% no-repeat scroll;
 }
@@ -2371,8 +2393,7 @@ blockquote p {
 }
 
 /* ---------- Reader: after the text ---------- */
-.actions,
-.lesson-end {
+.actions {
   --under: var(--surface);
   margin: 2.8rem 0 0;
   padding: 1.3rem clamp(1rem, 3vw, 1.5rem) 1.4rem;
@@ -2380,15 +2401,9 @@ blockquote p {
   border-radius: var(--r-l);
   background: var(--surface);
 }
-.actions h2,
-.lesson-end h2 {
+.actions h2 {
   margin: 0 0 0.5rem;
   font-size: 1.25rem;
-}
-.lesson-end h2 {
-  margin-top: 1.5rem;
-  padding-top: 1.2rem;
-  border-top: 1px solid var(--rule);
 }
 .actions > p:first-of-type {
   margin-top: 0;
@@ -2396,36 +2411,184 @@ blockquote p {
 .actions pre {
   margin-bottom: 0.4rem;
 }
-/* "I've read this lesson": the reader's own mark, as large as a button. */
+
+/* Under a drill's check: the questions the exam asks on the same task. */
+.reading .drill-practise {
+  max-width: none;
+  margin: 1.2rem 0 0;
+  padding: 0 clamp(1rem, 3vw, 1.5rem);
+  color: var(--ink-2);
+}
+
+/* A lesson ends in one path, each step under the mark it earns, joined by a line: tick the lesson
+   as read, practise its questions, go on. Not a panel: the page's own rule ends the text. */
+.lesson-end {
+  margin: 3.4rem 0 0;
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--ink);
+}
+/* Headings here are steps, not sections. (The questions block is practice's own: its style sheet
+   comes later and may restyle its heading.) */
+.lesson-end h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+}
+.lesson-end > h2 {
+  margin: 0 0 1.3rem;
+  font: 700 1rem/1.4 var(--sans);
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+.path {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reading .path-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.7rem minmax(0, 1fr);
+  align-items: start;
+  max-width: none;
+  margin: 0;
+  padding-bottom: 1.7rem;
+}
+.path-step:last-child {
+  padding-bottom: 0.4rem;
+}
+/* The line from each mark down to the next. */
+.path-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: calc(0.75rem - 1px);
+  top: 1.95rem;
+  bottom: 0.25rem;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--rule);
+}
+/* The line fills behind you: once the lesson is ticked as read, and once you know its questions. */
+.path-step::before {
+  transition: background-color 0.3s;
+}
+.path-read:has(input:checked)::before,
+.path-practise:has(> .mark.pass)::before {
+  background: var(--pass);
+}
+.path-step > .mark,
+.read-toggle > .mark {
+  grid-column: 1;
+  font-size: 1.5rem;
+  border-width: 2px;
+}
+.path-step > .mark:not(.round) {
+  border-radius: 5px;
+}
+.path-body {
+  grid-column: 2;
+  min-width: 0;
+}
+.path-body p {
+  max-width: 62ch;
+}
+/* "I've read this lesson": the reader's own mark, with a label as large as a button. */
 .read-toggle {
-  display: inline-flex;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.5rem 1.1rem 0.5rem 0.75rem;
+  cursor: pointer;
+}
+.path-read:has(.read-toggle[hidden]) {
+  display: none;
+}
+.read-words {
+  justify-self: start;
+  padding: 0.42rem 1.05rem;
   border: 1.5px solid var(--rule-strong);
   border-radius: 999px;
   font-weight: 700;
-  cursor: pointer;
   transition:
     border-color 0.15s,
     background-color 0.2s;
 }
-.read-toggle:hover {
+.read-toggle:hover .read-words,
+.read-toggle:hover .mark:not(.read) {
   border-color: var(--ink);
 }
-.read-toggle:has(input:checked) {
+.read-toggle:has(input:checked) .read-words {
   background: var(--sunk);
   border-color: var(--ink-2);
 }
-.read-toggle .mark {
-  font-size: 1.25rem;
-}
-.read-toggle:has(input:focus-visible) {
+.read-toggle:has(input:focus-visible) .read-words {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
-.lesson-end .muted {
-  margin: 0.6rem 0 0;
+.read-toggle:active .read-words {
+  translate: 0 1px;
+}
+.path-read .muted {
+  grid-column: 2;
+  margin: 0.5rem 0 0;
+}
+.path-label,
+.path-sub {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.path-title {
+  margin: 0.1rem 0 0;
+  font: 640 1.45rem/1.22 var(--display);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.path-title a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+  text-decoration-color: var(--rule-strong);
+}
+.path-title a:hover {
+  text-decoration-color: var(--ink);
+}
+/* A lesson with no questions to practise: going on is the loud thing, so it takes the highlighter. */
+.path:not(:has(.lesson-practice)) .path-title a {
+  text-decoration: none;
+  background: linear-gradient(transparent 62%, var(--hl-wash) 62% 88%, var(--hl-line) 88% 94%, transparent 94%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.path:not(:has(.lesson-practice)) .path-title a:hover {
+  background: linear-gradient(transparent 10%, var(--hl-wash) 10% 88%, var(--hl-line) 88% 94%, transparent 94%);
+}
+.path-title .id {
+  margin-right: 0.15em;
+  font-weight: 500;
+}
+.path-sub {
+  margin-top: 1.1rem;
+}
+.path-body .tasks {
+  margin-top: 0.2rem;
+  padding: 0;
+}
+.reading .path-body .task {
+  max-width: 34rem;
+  margin: 0;
+}
+.path-also {
+  margin: 1rem 0 0;
+}
+.path-back {
+  margin: 1.2rem 0 0;
+  padding: 0.9rem 0 0 2.7rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.93rem;
+  color: var(--ink-2);
 }
 .record-line {
   display: flex;

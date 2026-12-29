@@ -797,6 +797,16 @@ const KIND_WORDS = {
   "claude-api": "Calls the Claude API",
 };
 
+// A drill proves you can do it; the exam also asks about it. One line under the check offers the
+// questions on the drill's own exam tasks.
+const drillPractice = (course, id, meta) => {
+  if (!meta || isMock(id)) return "";
+  const asked = (Array.isArray(meta.tasks) ? meta.tasks : []).map(String).filter((t) => course.asked?.tasks.has(t));
+  if (!asked.length) return "";
+  const link = (t) => `<a href="${escape(practiceHref({ scope: `task:${t}`, go: true }))}">${plural(course.asked.tasks.get(t), "question")} on exam task ${escape(t)}</a>`;
+  return `<p class="drill-practise">The exam asks about this too. Practise ${asked.map(link).join(" or ")}.</p>`;
+};
+
 const drillFacts = (course, id, meta, minutes) => {
   if (!meta || isMock(id)) return "";
   const chips = [];
@@ -806,6 +816,39 @@ const drillFacts = (course, id, meta, minutes) => {
   const tasks = (Array.isArray(meta.tasks) ? meta.tasks : []).map(String);
   if (tasks.length) chips.push(`<span class="fact">Exam task${tasks.length === 1 ? "" : "s"} ${tasks.map(escape).join(", ")}</span>`);
   return chips.length ? `<p class="drill-facts">${chips.join("")}</p>` : "";
+};
+
+// The end of a lesson is one path, each step under the mark it earns: tick the lesson as read,
+// practise its questions, then go on to the next lesson, or to the module's drill after its last one.
+// The onward link is rel="next", so `n` follows the same path.
+const lessonEnding = (course, view, { mod, lessonPath, practice, before, after }) => {
+  const next = after ? course.lessons.get(after) : null;
+  const prev = before ? course.lessons.get(before) : null;
+  const openDrill = mod?.core.find((t) => state(view, t) !== "pass") ?? null;
+  // After a module's last lesson comes its first drill not yet passed.
+  const toDrill = openDrill && !(after && mod.docs.includes(after)) ? openDrill : null;
+  const lessonLink = (page, rel) => `<a rel="${rel}" href="${escape(read(page.path))}">${escape(page.title)}</a>`;
+  const drills = mod?.core.length
+    ? `<p class="path-sub">${toDrill ? "All the drills of this module" : openDrill ? "Then the drills of this module" : "The drills of this module"}</p><ul class="tasks">${moduleTasks(mod).map((t) => taskItem(course, view, t)).join("")}</ul>`
+    : "";
+  const onward = toDrill
+    ? `<li class="path-step path-on" data-task="${escape(toDrill)}">${mark(state(view, toDrill) + (upNext(view, toDrill) ? " next" : ""))}<div class="path-body">
+        <p class="path-label">${isMock(toDrill) ? "Now sit the mock exam" : "Now use it in a drill"}</p>
+        <p class="path-title"><a href="${escape(taskHref(course, toDrill))}"><span class="id">${escape(shortId(toDrill))}</span> ${escape(taskName(course, toDrill))}</a></p>
+        ${drills}${next ? `<p class="path-also">Or read on: ${lessonLink(next, "next")}</p>` : ""}</div></li>`
+    : next
+      ? `<li class="path-step path-on">${mark("round", ` data-lesson="${escape(next.path)}"`)}<div class="path-body">
+        <p class="path-label">Next lesson</p><p class="path-title">${lessonLink(next, "next")}</p>${drills}</div></li>`
+      : `<li class="path-step path-on">${mark("round")}<div class="path-body">
+        <p class="path-label">That was the last lesson</p><p class="path-title"><a href="/#course">Back to the course map</a></p>${drills}</div></li>`;
+  return `<section class="lesson-end" aria-labelledby="end-title"><h2 id="end-title">After this lesson</h2>
+    <ol class="path">
+      <li class="path-step path-read"><label class="read-toggle" hidden><input type="checkbox" class="vh" data-read-toggle="${escape(lessonPath)}">${mark("round", ` data-lesson="${escape(lessonPath)}"`)}<span class="read-words">I've read this lesson</span></label>
+        <p class="muted">Read marks are saved in this browser only. Drills record your real progress.</p></li>
+      ${practice ? `<li class="path-step path-practise">${mark("none", " data-know-mark")}<div class="path-body">${practice}</div></li>` : ""}
+      ${onward}
+    </ol>
+    ${prev ? `<p class="path-back">Previous lesson: ${lessonLink(prev, "prev")}</p>` : ""}</section>`;
 };
 
 export const reader = (course, page, rendered, view, { can = () => false, minutes = null, solution, practice = "" } = {}) => {
@@ -852,10 +895,14 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
   const readChip = lesson
     ? `<p class="read-chip" data-read-chip="${escape(lessonPath)}" hidden>${mark("round read")}You marked this lesson as read</p>`
     : "";
+  // Where you stopped reading last time, offered rather than jumped to (study.js keeps the place).
+  const resume = lesson
+    ? `<p class="resume-here" data-resume hidden><span data-resume-text></span> <button type="button" class="linkish" data-resume-go>Carry on from there</button></p>`
+    : "";
   const console_ = id && (opts.check || opts.record) ? runConsole : "";
   const facts = id ? drillFacts(course, id, page.meta, minutes) : "";
   const meta = readTime || extraNote || facts ? `<div class="page-meta">${facts}${readTime}${extraNote}</div>` : "";
-  const head = `<div class="page-head">${crumb}${h1}${meta}${extraPage}${id ? statusPlate(course, view, id, { can, minutes }) + console_ : readChip}</div>`;
+  const head = `<div class="page-head">${crumb}${h1}${meta}${extraPage}${id ? statusPlate(course, view, id, { can, minutes }) + console_ : readChip + resume}</div>`;
 
   const passed = mod ? mod.core.filter((t) => state(view, t) === "pass").length : 0;
   const moduleNav = mod
@@ -908,34 +955,18 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
   const index = core.indexOf(id);
   const pagerLink = (t, rel) =>
     `<a class="${rel}" rel="${rel}" href="${escape(taskHref(course, t))}" data-task="${escape(t)}"><span class="pager-label">${rel === "prev" ? "Previous" : "Next"} core task</span><span class="pager-title">${mark(state(view, t) + (upNext(view, t) ? " next" : ""))}<span class="id">${escape(shortId(t))}</span> ${escape(taskName(course, t))}<span class="vh">: ${WORDS[state(view, t)]}</span></span></a>`;
-  // Lessons turn like pages, in course order; a module beyond the exam only from inside it.
-  const reading = course.modules.filter((m) => !isExtraModule(m) || m === mod).flatMap((m) => m.docs);
-  const at = lesson ? reading.indexOf(lesson) : -1;
-  const lessonLink = (d, rel) => {
-    const p = course.lessons.get(d);
-    return `<a class="${rel}" rel="${rel}" href="${escape(read(p.path))}"><span class="pager-label">${rel === "prev" ? "Previous" : "Next"} lesson</span><span class="pager-title">${mark("round", ` data-lesson="${escape(p.path)}"`)}${escape(p.title)}</span></a>`;
-  };
   const pager =
     index >= 0
       ? `<nav aria-label="Core drill navigation" class="pager">${index > 0 ? pagerLink(core[index - 1], "prev") : ""}${index + 1 < core.length ? pagerLink(core[index + 1], "next") : ""}</nav>`
-      : at >= 0 && reading.length > 1
-        ? `<nav aria-label="Lesson navigation" class="pager">${at > 0 ? lessonLink(reading[at - 1], "prev") : ""}${at + 1 < reading.length ? lessonLink(reading[at + 1], "next") : ""}</nav>`
-        : "";
+      : "";
 
-  const lessonEnd = lesson
-    ? `<section class="lesson-end" aria-label="After this lesson"><label class="read-toggle" hidden><input type="checkbox" class="vh" data-read-toggle="${escape(lessonPath)}">${mark("round", ` data-lesson="${escape(lessonPath)}"`)}I've read this lesson</label>
-    <p class="muted">Read marks are saved in this browser only. Drills record your real progress.</p>
-    ${practice}${
-      mod?.core.length
-        ? `<h2>Drills for this module</h2><ul class="tasks">${moduleTasks(mod)
-            .map((t) => taskItem(course, view, t))
-            .join("")}</ul>`
-        : ""
-    }</section>`
-    : "";
+  // Lessons turn like pages, in course order; a module beyond the exam only from inside it.
+  const reading = course.modules.filter((m) => !isExtraModule(m) || m === mod).flatMap((m) => m.docs);
+  const at = lesson ? reading.indexOf(lesson) : -1;
+  const lessonEnd = lesson ? lessonEnding(course, view, { mod, lessonPath, practice, before: at > 0 ? reading[at - 1] : null, after: at >= 0 && at + 1 < reading.length ? reading[at + 1] : null }) : "";
 
   const content = isExtraModule(mod)
     ? `<section class="extra"><div class="extra-in">${rest}${lessonEnd}</div></section>`
     : `${rest}${lessonEnd}`;
-  return `<div class="page${rail ? " with-rail" : ""}${rail && !moduleNav && !related ? " toc-only" : ""}">${head}${rail}<article class="reading">${content}${actions}${pager}</article></div>`;
+  return `<div class="page${rail ? " with-rail" : ""}${rail && !moduleNav && !related ? " toc-only" : ""}">${head}${rail}<article class="reading">${content}${actions}${id ? drillPractice(course, id, page.meta) : ""}${pager}</article></div>`;
 };

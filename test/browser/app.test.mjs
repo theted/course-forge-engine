@@ -65,6 +65,40 @@ test('the course map opens the module you are in, draws the questions you know, 
   await page.waitForSelector('#module-1 details[open]');
 });
 
+test('a lesson ends in one path: mark it read, practise it, go on', { skip }, async t => {
+  const { page } = await openPage(t, `/read/${LESSON}`);
+  const steps = page.locator('.lesson-end .path-step');
+  assert.equal(await steps.count(), 3);
+  assert.match(await steps.nth(1).textContent(), /Questions on this lesson/);
+  assert.match(await steps.nth(2).textContent(), /Now use it in a drill.*Define a forecast tool/s);
+  assert.equal(await page.getAttribute('.path-on .path-title a', 'href'), '/read/drills/01-tool-schema.md');
+  // Lessons still turn like pages (and the n and p keys follow these).
+  assert.equal(await page.getAttribute('.lesson-end a[rel="next"]', 'href'), '/read/docs/20-shell-scripts.md');
+
+  await page.click('.read-toggle');
+  await page.waitForSelector('.read-toggle .mark.read');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('cf.demo.read'))), [LESSON]);
+  // The same mark shows wherever the lesson is listed.
+  assert.equal(await page.locator(`.rail .mark.read[data-lesson="${LESSON}"]`).count(), 1);
+});
+
+test('a lesson offers the place you stopped, and "On this page" shows how far you are', { skip }, async t => {
+  const { page } = await openPage(t, `/read/${LESSON}`, { viewport: { width: 1280, height: 420 } });
+  assert.equal(await page.isVisible('[data-resume]'), false);
+  await page.evaluate(() => document.getElementById('strict-input-schemas').scrollIntoView());
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('cf.demo.place') ?? '{}')['docs/10-tool-design.md']?.h === 'strict-input-schemas');
+  await page.waitForSelector('.toc a[aria-current="true"][href="#strict-input-schemas"]');
+  assert.equal(await page.locator('.toc .past').count(), 1);
+
+  await page.reload();
+  await page.waitForSelector('[data-resume]:not([hidden])');
+  assert.match(await page.textContent('[data-resume]'), /stopped at “Strict input schemas”/);
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.click('[data-resume-go]');
+  await page.waitForFunction(() => scrollY > 100);
+  assert.equal(await page.isVisible('[data-resume]'), false);
+});
+
 test('Find ranks every kind of row together, offers practice sessions and forgives a typo', { skip }, async t => {
   const { page } = await openPage(t, '/');
   await page.keyboard.press('/');

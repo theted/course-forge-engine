@@ -358,6 +358,63 @@ const courseMap = () => {
   }
 };
 
+// The end of a lesson: the square beside its questions fills as you come to know them.
+const lessonEnd = () => {
+  const mark = document.querySelector("[data-know-mark]");
+  const state = practiceState();
+  if (!mark || !state) return;
+  const t = tally(state.pool, state.states);
+  mark.className = `mark ${t.total && t.known === t.total ? "pass" : t.known ? "partial" : "none"}`;
+};
+
+// Where you stopped in a lesson: kept as you scroll, and offered (never jumped to) when you come back.
+const readingPlace = () => {
+  const offer = document.querySelector("[data-resume]");
+  const article = document.querySelector(".reading");
+  const path = document.body.dataset.page;
+  if (!offer || !article) return;
+  const key = `${NS}.place`;
+  const stored = parsed(key, {});
+  const places = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  const headings = all(":scope > :is(h2, h3)[id], :scope > section > .extra-in > :is(h2, h3)[id]", article);
+  const visible = (h) => !h.closest("[hidden]") && !collapsed(h);
+  const keep = () => {
+    // The newest thirty lessons: a place in one finished long ago is no use.
+    const kept = Object.entries(places).sort((a, b) => b[1].t - a[1].t).slice(0, 30);
+    storage.set(key, JSON.stringify(Object.fromEntries(kept)));
+  };
+  const saved = places[path];
+  const target = saved && byId(saved.h);
+  if (target && visible(target) && !location.hash && !readSet().has(path)) {
+    offer.querySelector("[data-resume-text]").textContent = `Last time you stopped at “${target.textContent.trim()}”.`;
+    offer.hidden = false;
+    offer.querySelector("[data-resume-go]").addEventListener("click", () => {
+      target.scrollIntoView({ behavior: motion() ? "smooth" : "auto" });
+      offer.hidden = true;
+    });
+  }
+  let frame = 0;
+  const note = () => {
+    frame = 0;
+    const end = document.querySelector(".lesson-end");
+    const past = headings.filter((h) => visible(h) && h.getBoundingClientRect().top < 160).at(-1);
+    // Read to the end, or marked as read: there is no place to come back to.
+    const finished = (end && end.getBoundingClientRect().top < innerHeight * 0.6) || readSet().has(path);
+    if (finished || !past) {
+      if (finished && places[path]) {
+        delete places[path];
+        keep();
+      }
+      return;
+    }
+    if (places[path]?.h === past.id) return;
+    places[path] = { h: past.id, t: Date.now() };
+    keep();
+  };
+  addEventListener("scroll", () => (frame ||= requestAnimationFrame(note)), { passive: true });
+  for (const box of all("[data-read-toggle]")) box.addEventListener("change", note);
+};
+
 // What Find knows about a row that isn't a command: its title, then its other words (what kind of
 // page it is, its file name, words the server added).
 const rowRecord = (li) => ({
@@ -559,7 +616,8 @@ const rail = () => {
   });
 };
 
-// Highlight the section being read in "On this page".
+// "On this page" shows where you are: the section being read is marked, and the ones above it
+// are filled in, so the list's edge grows down the page as you read.
 const contents = () => {
   const links = all(".toc a");
   if (!links.length) return;
@@ -569,9 +627,12 @@ const contents = () => {
   let frame = 0;
   const update = () => {
     frame = 0;
-    let current = targets.find(([, heading]) => !heading.closest("[hidden]") && !collapsed(heading));
-    for (const t of targets) if (!t[1].closest("[hidden]") && !collapsed(t[1]) && t[1].getBoundingClientRect().top < 140) current = t;
-    for (const [a] of targets) a.removeAttribute("aria-current");
+    const shown = targets.filter(([, heading]) => !heading.closest("[hidden]") && !collapsed(heading));
+    const current = shown.filter(([, heading]) => heading.getBoundingClientRect().top < 140).at(-1) ?? shown[0];
+    for (const [a] of targets) {
+      a.removeAttribute("aria-current");
+      a.closest("li").classList.toggle("past", shown.findIndex((t) => t[0] === a) < shown.indexOf(current) && shown.some((t) => t[0] === a));
+    }
     current?.[0].setAttribute("aria-current", "true");
   };
   addEventListener("scroll", () => (frame ||= requestAnimationFrame(update)), { passive: true });
@@ -1092,6 +1153,8 @@ rail();
 environment();
 welcomeLink();
 contents();
+lessonEnd();
+readingPlace();
 runs();
 timer();
 extras();

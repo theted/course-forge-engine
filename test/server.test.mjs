@@ -148,6 +148,17 @@ test('every drill page says whether it is passed, partial, up next or not yet, f
   assert.match(lesson, /data-read-toggle="docs\/10-tool-design\.md"/);
   assert.doesNotMatch(lesson, /class="plate /);
   assert.doesNotMatch(lesson, /data-timer/);
+  // It ends in one path: read it, practise it, go on. This module's drill is passed, so on is the next lesson.
+  const end = dom.findOne(n => n.attribs?.class === 'lesson-end', parseDocument(lesson).children);
+  assert.match(dom.textContent(end).replace(/\s+/g, ' '), /After this lesson.*I've read this lesson.*Questions on this lesson.*Next lesson ?20: Scripts that fail well.*The drills of this module ?01 Define a forecast tool ?Passed 28 Nov 2026/);
+  assert.match(lesson, /<a rel="next" href="\/read\/docs\/20-shell-scripts\.md"/);
+  // Before its drill is passed, the drill is what comes after the module's last lesson.
+  assert.match(await page('docs/20-shell-scripts.md'), /<p class="path-label">Now use it in a drill<\/p>\s*<p class="path-title"><a href="\/read\/drills\/02-greet-script\.md">/);
+  assert.doesNotMatch(lesson, /class="pager"/);
+
+  // A drill keeps its pager, and offers the questions the exam asks on the same tasks.
+  assert.match(passed, /<nav aria-label="Core drill navigation" class="pager">/);
+  assert.match(passed, /<p class="drill-practise">The exam asks about this too\. Practise <a href="\/practice\?task=1\.1&amp;go=1">2 questions on exam task 1\.1<\/a> or <a href="\/practice\?task=1\.2&amp;go=1">4 questions on exam task 1\.2<\/a>\.<\/p>/);
 });
 
 test('a drill page offers its checks, setup and timer, and the run route takes known pairs only', async t => {
