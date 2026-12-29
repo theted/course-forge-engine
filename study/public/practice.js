@@ -50,7 +50,7 @@ const span = (secs) => (secs < 100 ? plural(secs, "second") : secs % 60 ? `${Mat
 /** The start of a question as plain text, for a folded row. */
 const clip = (html, max = 110) => {
   const text = el("div", { html }).textContent.replace(/\s+/g, " ").trim();
-  return text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text;
+  return text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "").replace(/[\s.,;:]+$/, "")}…` : text;
 };
 
 // Milliseconds this page has been in view: a clock that stops while the tab is hidden, so a question
