@@ -541,6 +541,37 @@ const finder = () => {
   });
 };
 
+// A page that isn't there: the lessons and drills whose names are closest to the address asked for.
+const lostNear = () => {
+  const box = document.querySelector("[data-lost-near]");
+  if (!box) return;
+  let asked = location.pathname;
+  try {
+    asked = decodeURIComponent(asked);
+  } catch {}
+  // The address's own words, without the folders and endings every page shares.
+  const words = tokens(asked).filter((w) => !["read", "docs", "drills", "mocks", "md"].includes(w) && !/^\d+$/.test(w));
+  if (!words.length) return;
+  const near = all("#results > li")
+    .map((li) => ({ li, score: words.reduce((sum, w) => sum + scoreRecord([w], rowRecord(li)), 0) }))
+    .filter((row) => row.score > 0)
+    .sort((a, b) => b.score - a.score)
+    // Only pages about as close as the closest: a weak match is a wrong turn offered twice.
+    .filter((row, i, rows) => row.score >= rows[0].score * 0.6)
+    .slice(0, 3);
+  if (!near.length) return;
+  box.querySelector("ul").append(...near.map(({ li }) => {
+    const copy = li.cloneNode(true);
+    copy.hidden = false;
+    for (const el of all("[id], [role]", copy)) {
+      el.removeAttribute("id");
+      el.removeAttribute("role");
+    }
+    return copy;
+  }));
+  box.hidden = false;
+};
+
 // Code keeps its own line breaks; "Wrap lines" folds long ones for reading.
 const codeTools = () => {
   for (const pre of all("article pre:has(code)")) {
@@ -1144,6 +1175,7 @@ lastPage();
 readMarks();
 courseMap();
 finder();
+lostNear();
 codeTools();
 rail();
 environment();

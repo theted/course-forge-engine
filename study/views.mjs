@@ -372,6 +372,7 @@ ${dock}${course ? finder(course, view) + keysDialog : ""}</body></html>`;
 export const notFound = (course) =>
   `<div class="page lost"><p class="lost-code" aria-hidden="true">404</p><h1>This page isn't in the course</h1>
   <p class="lede">No lesson, drill or file has this address. It may have been renamed, or the link was mistyped.</p>
+  <div class="lost-near" data-lost-near hidden><h2>The closest pages</h2><ul class="results"></ul></div>
   <p class="run-row"><a class="button" href="/">Go to the course map</a><button type="button" class="secondary" data-find hidden>Find a page</button></p></div>`;
 
 /** The task a page grades: a drill sheet listed in a module, or a mock's page. */
@@ -452,6 +453,27 @@ export const indexCourse = (catalog, config) => {
   };
 };
 
+// The exam in a line: how long, how many questions, what passes.
+const examFacts = ({ questions, minutes, passing }) => {
+  const length = questions && minutes ? `${questions} questions in ${minutes} minutes` : minutes ? `hands-on tasks in ${minutes} minutes` : "";
+  const pass = passing?.score && passing.scale ? `pass mark ${passing.score} of ${passing.scale[1]}` : passing?.raw ? `pass mark ${Math.round(passing.raw * 100)}%` : "";
+  return [length, pass].filter(Boolean).join(", ");
+};
+
+// The parts of the course, each under the mark it earns: a circle you tick yourself, a square that
+// fills as you get questions right, a square the checker ticks.
+const welcomeParts = (course) => {
+  const part = (cls, glyph, name, text) => `<li class="part part-${cls}"><span class="part-mark" aria-hidden="true">${glyph}</span><h3>${name}</h3><p>${text}</p></li>`;
+  const read = part("read", mark("round read"), "Read", "A lesson says what the exam asks and where it sets traps. Mark it as read when you have finished it.");
+  const drill = part("drill", mark("pass"), "Drill", "A drill makes you use what you read, in your own editor and terminal. Its checker grades what you built, and a pass is recorded.");
+  if (!course.practice)
+    return `<h2 id="how-title">Two parts, one loop</h2><ol class="parts two">${read}${drill}</ol>
+      <p class="parts-how">Read a module's lessons, then do its drills without the hints. The course page always shows the next one.</p>`;
+  const practise = part("practise", mark("partial"), "Practise", "Every lesson has questions, explained option by option. A miss comes back tomorrow, a right answer later each time.");
+  return `<h2 id="how-title">Three parts, one loop</h2><ol class="parts">${read}${practise}${drill}</ol>
+      <p class="parts-how">They feed each other. Reading makes the questions answerable, the questions show what didn't stick, and the drill proves you can use it. Each day the course page puts them in order: the reviews that are due, the next lesson, the next drill.${course.questionMocks.length ? " Mock exams at the end set it all against the clock." : ""}</p>`;
+};
+
 export const welcome = (course, next = "/dashboard") => {
   const label = next === "/dashboard" ? "Open the study guide" : "Continue to the requested page";
   const { name, code } = course.exam;
@@ -463,30 +485,27 @@ export const welcome = (course, next = "/dashboard") => {
     .filter(([p]) => course.has(p))
     .map(([p, t]) => `<li>${anchor(p, t)}</li>`)
     .join("");
-  // What the course holds, counted from course.yaml.
-  const core = course.modules.filter((m) => !isExtraModule(m)).flatMap((m) => m.core);
-  const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+  // What the course holds, counted from course.yaml and the question bank.
+  const modules = course.modules.filter((m) => !isExtraModule(m));
+  const core = modules.flatMap((m) => m.core);
+  const count = (n, one, many = one + "s") => (n ? `${n} ${n === 1 ? one : many}` : "");
   const drills = core.filter((id) => !isMock(id)).length;
-  const mocks = core.length - drills;
-  const facts = [count(course.modules.filter((m) => !isExtraModule(m)).length, "module"), count(drills, "graded drill"), mocks ? count(mocks, "mock exam") : ""]
+  const facts = [count(modules.length, "module"), count(modules.flatMap((m) => m.docs).length, "lesson"), count(drills, "graded drill"), count(course.asked?.total ?? 0, "practice question"), count(core.length - drills, "mock exam")]
     .filter(Boolean)
     .map((f) => `<span class="fact">${f}</span>`)
     .join("");
+  const exam = examFacts(course.exam);
   return `<div class="welcome">
     <section class="welcome-hero">
       <p class="welcome-kicker">Independent practice for ${escape(code)}</p>
       <h1>Welcome to your study guide</h1>
       ${intro}
       <p class="drill-facts">${facts}</p>
+      ${exam ? `<p class="welcome-exam">The exam: ${escape(exam)}.</p>` : ""}
       <p class="run-row"><a class="button" href="${escape(next)}" data-welcome-continue>${label}</a></p>
     </section>
     <section class="welcome-how" aria-labelledby="how-title">
-      <h2 id="how-title">How a module goes</h2>
-      <ol class="welcome-steps">
-        <li><strong>Read</strong> the lessons. Each says what the exam asks and where it sets traps.</li>
-        <li><strong>Do</strong> the drill in your own editor and terminal, against its target time.</li>
-        <li><strong>Check</strong> your work. The checker grades what you built, and a pass is recorded.</li>
-      </ol>
+      ${welcomeParts(course)}
     </section>
     <section class="welcome-setup" aria-labelledby="setup-title">
       <h2 id="setup-title">Set up your environment</h2>

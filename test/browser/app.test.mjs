@@ -161,3 +161,9 @@ test("on a phone the bottom bar reaches the course, practice, Find and this page
   await page.waitForSelector('#finder[open]');
 });
 
+test("a page that isn't there offers the closest ones", { skip }, async t => {
+  const { page } = await openPage(t, '/read/docs/20-shell-script.md');
+  await page.waitForSelector('[data-lost-near]:not([hidden])');
+  assert.equal(await page.getAttribute('[data-lost-near] li:first-child a', 'href'), '/read/docs/20-shell-scripts.md');
+  assert.ok(await page.locator('[data-lost-near] a').count() <= 3);
+});

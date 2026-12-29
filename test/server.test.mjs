@@ -63,6 +63,9 @@ test('first home visit introduces the guide, then the dashboard and welcome page
   assert.match(welcome, /Prepare for Demo Certified Tool Builder/);
   assert.match(welcome, /href="\/read\/docs\/01-setup\.md"/);
   assert.match(welcome, /href="\/dashboard" data-welcome-continue>Open the study guide/);
+  // What the course is made of, and how the parts work together.
+  assert.match(welcome, /Three parts, one loop.*<h3>Read<\/h3>.*<h3>Practise<\/h3>.*<h3>Drill<\/h3>/s);
+  assert.match(welcome, /The exam: 20 questions in 30 minutes, pass mark 720 of 1000\./);
   const dashboard = await (await get('/')).text();
   assert.match(dashboard, /id="progress"/);
   assert.match(dashboard, /<a href="\/start">Start here<\/a>/);
