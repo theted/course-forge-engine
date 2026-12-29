@@ -8,6 +8,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { DomUtils as dom, parseDocument } from 'htmlparser2';
 import { detectEnvironment, startStudy } from '../study/server.mjs';
+import { practiceIndex } from '../study/views.mjs';
 import { demoCourse, ENGINE, git } from './helpers.mjs';
 
 const WELCOME = 'demo_welcome=1';
@@ -62,6 +63,9 @@ test('first home visit introduces the guide, then the dashboard and welcome page
   assert.match(welcome, /Prepare for Demo Certified Tool Builder/);
   assert.match(welcome, /href="\/read\/docs\/01-setup\.md"/);
   assert.match(welcome, /href="\/dashboard" data-welcome-continue>Open the study guide/);
+  // What the course is made of, and how the parts work together.
+  assert.match(welcome, /Three parts, one loop.*<h3>Read<\/h3>.*<h3>Practise<\/h3>.*<h3>Drill<\/h3>/s);
+  assert.match(welcome, /The exam: 20 questions in 30 minutes, pass mark 720 of 1000\./);
   const dashboard = await (await get('/')).text();
   assert.match(dashboard, /id="progress"/);
   assert.match(dashboard, /<a href="\/start">Start here<\/a>/);
@@ -96,10 +100,20 @@ test('the dashboard shows the course map, the ring, the exam date and the next s
   // The ring counts core tasks only: the passed twin 03 isn't in it.
   assert.match(html, /class="ring" role="img" aria-label="25% of the core course passed"/);
   assert.match(html, /<div class="exam-day" data-exam data-left="3">/);
-  const next = dom.findOne(n => n.attribs?.class?.split(' ').includes('next-up'), parseDocument(html).children);
-  assert.match(dom.textContent(next), /Up next.*Write a script that checks its arguments/s);
-  assert.ok(dom.getElementsByTagName('a', next.children).some(a => a.attribs.href === '/read/drills/02-greet-script.md'));
+  // Today's plan: the next lesson to read, then the next core task without a record.
+  const step = kind => dom.findOne(n => n.attribs?.['data-step'] === kind, parseDocument(html).children);
+  assert.match(dom.textContent(step('drill')), /Drill.*Write a script that checks its arguments/s);
+  assert.ok(dom.getElementsByTagName('a', step('drill').children).some(a => a.attribs.href === '/read/drills/02-greet-script.md'));
+  assert.match(dom.textContent(step('read')), /Read.*20: Scripts that fail well.*module 2: Automate with the shell/s);
+  assert.ok('hidden' in step('review').attribs, 'the review step waits for the browser, which holds the answers');
   assert.match(html, /<li class="extra mod-extra" id="module-9">/);
+  // The course map: a folding row a module. The one the next task is in is open, a finished one rests.
+  const row = id => dom.findOne(n => n.attribs?.id === `module-${id}`, parseDocument(html).children);
+  const fold = id => dom.findOne(n => n.name === 'details', row(id).children);
+  assert.ok('open' in fold(2).attribs && !('open' in fold(1).attribs));
+  assert.match(row(1).attribs.class, /\bcomplete\b/);
+  assert.match(dom.textContent(row(2)).replace(/\s+/g, ' '), /Automate with the shell You are here.*0 of 1 passed.*3 questions.*Practise module 2/);
+  assert.ok(dom.getElementsByTagName('a', row(2).children).some(a => a.attribs.href === '/practice?module=2&go=1'));
   assert.match(html, /brand-code">DEMO-01/);
   assert.doesNotMatch(html, /EX188|ex188|podman/i);
 });
@@ -137,6 +151,17 @@ test('every drill page says whether it is passed, partial, up next or not yet, f
   assert.match(lesson, /data-read-toggle="docs\/10-tool-design\.md"/);
   assert.doesNotMatch(lesson, /class="plate /);
   assert.doesNotMatch(lesson, /data-timer/);
+  // It ends in one path: read it, practise it, go on. This module's drill is passed, so on is the next lesson.
+  const end = dom.findOne(n => n.attribs?.class === 'lesson-end', parseDocument(lesson).children);
+  assert.match(dom.textContent(end).replace(/\s+/g, ' '), /After this lesson.*I've read this lesson.*Questions on this lesson.*Next lesson ?20: Scripts that fail well.*The drills of this module ?01 Define a forecast tool ?Passed 28 Nov 2026/);
+  assert.match(lesson, /<a rel="next" href="\/read\/docs\/20-shell-scripts\.md"/);
+  // Before its drill is passed, the drill is what comes after the module's last lesson.
+  assert.match(await page('docs/20-shell-scripts.md'), /<p class="path-label">Now use it in a drill<\/p>\s*<p class="path-title"><a href="\/read\/drills\/02-greet-script\.md">/);
+  assert.doesNotMatch(lesson, /class="pager"/);
+
+  // A drill keeps its pager, and offers the questions the exam asks on the same tasks.
+  assert.match(passed, /<nav aria-label="Core drill navigation" class="pager">/);
+  assert.match(passed, /<p class="drill-practise">The exam asks about this too\. Practise <a href="\/practice\?task=1\.1&amp;go=1">2 questions on exam task 1\.1<\/a> or <a href="\/practice\?task=1\.2&amp;go=1">4 questions on exam task 1\.2<\/a>\.<\/p>/);
 });
 
 test('a drill page offers its checks, setup and timer, and the run route takes known pairs only', async t => {
@@ -186,6 +211,44 @@ test('Find offers lessons and drills, never a solution written in Markdown, whic
   assert.ok(offered.some(h => h.startsWith('/read/docs/')), 'lessons are offered');
   assert.ok(!offered.some(h => h.includes('/solutions/')), 'no solution is offered');
   assert.equal((await fetch(app.origin + '/read/drills/solutions/01/files/NOTES.md', { headers: { cookie: WELCOME } })).status, 200);
+});
+
+test('Find says what each page is, and offers a practice session of every part of the course', async t => {
+  const { html } = await open(t);
+  const list = id => dom.findOne(n => n.attribs?.id === id, parseDocument(html).children);
+  const rows = id => dom.getElementsByTagName('a', list(id).children).map(a => [a.attribs.href, dom.textContent(a).replace(/\s+/g, ' ').trim()]);
+  // A page is named by what it is to the learner, not by its file.
+  const pages = new Map(rows('results'));
+  assert.match(pages.get('/read/docs/10-tool-design.md'), /^10: Tool definitions ?Lesson, module 1$/);
+  assert.match(pages.get('/read/drills/02-greet-script.md'), /Drill, module 2$/);
+  assert.match(pages.get('/read/mocks/mock-a.md'), /Mock exam, module 8$/);
+  // The review is a place to go; the sessions wait until they are typed for.
+  assert.ok(rows('actions').some(([href, text]) => href === '/practice?kind=due&go=1' && text === 'Review what is due'));
+  assert.deepEqual(rows('sessions'), [
+    ['/practice?kind=missed&go=1', 'Practise what you missed or guessedSpaced review'],
+    ['/practice?module=1&go=1', 'Practise module 1: Design tools6 questions'],
+    ['/practice?module=2&go=1', 'Practise module 2: Automate with the shell3 questions'],
+    ['/practice?lesson=docs%2F10-tool-design.md&go=1', 'Practise lesson 10: Tool definitions6 questions'],
+    ['/practice?lesson=docs%2F20-shell-scripts.md&go=1', 'Practise lesson 20: Scripts that fail well3 questions'],
+    ['/practice?task=1.1&go=1', 'Practise task 1.1: Write tool definitions whose descriptions say when to use each tool, and when not to2 questions'],
+    ['/practice?task=1.2&go=1', 'Practise task 1.2: Constrain tool input with a strict JSON Schema4 questions'],
+    ['/practice?task=2.1&go=1', 'Practise task 2.1: Write a shell script that validates its arguments and reports errors on stderr3 questions'],
+    ['/practice?domain=d1&go=1', 'Practise domain: Tool design6 questions'],
+    ['/practice?domain=d2&go=1', 'Practise domain: Shell automation3 questions'],
+    ['/mock/mock-b', 'Take mock exam BMock exam'],
+  ]);
+  assert.ok(dom.getElementsByTagName('li', list('sessions').children).every(li => li.attribs.class === 'more'));
+});
+
+test('the practice index counts the practice pool by lesson, module, task and domain', () => {
+  const course = { modules: [{ id: 1, docs: ['10'] }, { id: 2, docs: ['20'] }], lessons: new Map([['10', { path: 'docs/10-a.md' }], ['20', { path: 'docs/20-b.md' }]]) };
+  const q = (lesson, task, domain, pool = 'practice') => ({ lesson, task, domain, pool });
+  const asked = practiceIndex(course, [q('docs/10-a.md', '1.1', 'd1'), q('docs/10-a.md#part', '1.2', 'd1'), q('docs/20-b.md', '2.1', 'd2'), q('docs/20-b.md', '2.1', 'd2', 'mock'), q(undefined, '2.1', 'd2')]);
+  assert.equal(asked.total, 4, 'a mock keeps its questions to itself');
+  assert.deepEqual([...asked.lessons], [['docs/10-a.md', 2], ['docs/20-b.md', 1]]);
+  assert.deepEqual([...asked.modules], [['1', 2], ['2', 1]]);
+  assert.deepEqual([...asked.tasks], [['1.1', 1], ['1.2', 1], ['2.1', 2]]);
+  assert.deepEqual([...asked.domains], [['d1', 2], ['d2', 2]]);
 });
 
 test('fonts are found where a course installs the engine: npm hoists them beside it', async t => {

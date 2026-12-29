@@ -1,4 +1,4 @@
-
+import { activity, mergeEvents, practiceHref, reviewPool, reviewState, tally, tallyBy } from "/assets/practice.mjs";
 import { scoreRecord, tokens } from "/assets/search.mjs";
 
 const byId = (id) => document.getElementById(id);
@@ -39,6 +39,15 @@ let pill = null,
   ticker = null;
 
 
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const parsed = (key, fallback) => {
+  try {
+    return JSON.parse(storage.get(key) ?? "null") ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 // Remember the last page read; offer it on the home page. Only links the server
 // rendered into the finder are used, so a stored value cannot create a link.
 const lastPage = () => {
@@ -52,22 +61,21 @@ const lastPage = () => {
   const path = storage.get(key);
   if (!card || !path) return;
   const link = all("#results a").find((a) => a.pathname === "/read/" + path);
-  if (!link) return;
+  // Today's plan may already point there: the same link twice is noise.
+  if (!link || all("[data-plan-link]").some((a) => a.href === link.href)) return;
   byId("resume").href = link.href;
   byId("resume").textContent = link.querySelector(".f-title").firstChild.textContent;
   card.hidden = false;
 };
 
 // Lessons have no checker, so "read" is the learner's own mark, kept in this browser.
+const READ_KEY = `${NS}.read`;
+const readSet = () => {
+  const stored = parsed(READ_KEY, []);
+  return new Set(Array.isArray(stored) ? stored.filter((p) => typeof p === "string") : []);
+};
 const readMarks = () => {
-  const key = `${NS}.read`;
-  let read;
-  try {
-    const stored = JSON.parse(storage.get(key) ?? "[]");
-    read = new Set(Array.isArray(stored) ? stored.filter((p) => typeof p === "string") : []);
-  } catch {
-    read = new Set();
-  }
+  const read = readSet();
   const paint = (changed) => {
     for (const el of all("[data-lesson]")) {
       const now = read.has(el.dataset.lesson);
@@ -83,7 +91,7 @@ const readMarks = () => {
     box.closest("label").hidden = false;
     box.addEventListener("change", () => {
       read[box.checked ? "add" : "delete"](box.dataset.readToggle);
-      if (!storage.set(key, JSON.stringify([...read])))
+      if (!storage.set(READ_KEY, JSON.stringify([...read])))
         box.closest("section").querySelector(".muted").textContent =
           "Browser storage is unavailable, so this mark won't be kept.";
       paint(true);
@@ -91,6 +99,43 @@ const readMarks = () => {
   }
   paint();
 };
+
+// The question bank a page carries (#bank: ids and places, no text) with the answers this browser
+// holds, counted as practice.js counts them. Read only: practice.js is what records an answer.
+let practice;
+const practiceState = () => {
+  if (practice !== undefined) return practice;
+  practice = null;
+  try {
+    const bank = JSON.parse(byId("bank").textContent);
+    const stored = parsed(`cf.${bank.slug}.reviews`, []);
+    const events = mergeEvents(bank.events, stored);
+    const states = reviewState(events, bank.questions);
+    practice = { bank, events, states, pool: reviewPool(bank.questions, states) };
+  } catch {
+    // No bank on this page, or one this script can't read: the page shows what the server wrote.
+  }
+  return practice;
+};
+
+// A measure against its mark, as on the practice page: the share known, the share missed and the
+// pass notch. Widths go through the CSSOM, which the page's CSP allows.
+const meter = (right, wrong, notch) => {
+  const bar = Object.assign(document.createElement("span"), { className: "meter" });
+  bar.setAttribute("aria-hidden", "true");
+  for (const [cls, share] of [["meter-right", right], ["meter-wrong", wrong]]) {
+    const part = Object.assign(document.createElement("span"), { className: cls });
+    part.style.width = `${Math.round(share * 1000) / 10}%`;
+    bar.append(part);
+  }
+  if (notch) {
+    const mark = Object.assign(document.createElement("span"), { className: "meter-notch" });
+    mark.style.left = `${notch * 100}%`;
+    bar.append(mark);
+  }
+  return bar;
+};
+const span = (className, textContent) => Object.assign(document.createElement("span"), { className, textContent });
 
 // A mark that has just been set pops in and draws its tick.
 const tick = (el) => {
@@ -139,8 +184,11 @@ const examDay = () => {
     else count.replaceChildren(span("exam-num", String(days)), span("exam-words", `days to your exam on ${on}`));
     if (!pace) return;
     const tasks = `${left} core task${left === 1 ? "" : "s"} left`;
+    // New questions are paced the same way, so the last of them isn't met the night before.
+    const fresh = practiceState() ? tally(practiceState().pool, practiceState().states).fresh : 0;
+    const unseen = fresh && days > 1 ? ` ${plural(fresh, "question")} not seen yet: about ${Math.ceil(fresh / days)} a day.` : "";
     pace.textContent =
-      left === 0 ? "Every core task is passed." : days <= 1 ? `${tasks}.` : `${tasks}: about ${Math.ceil(left / days)} a day until the exam.`;
+      (left === 0 ? "Every core task is passed." : days <= 1 ? `${tasks}.` : `${tasks}: about ${Math.ceil(left / days)} a day until the exam.`) + unseen;
   };
   input.addEventListener("change", () => {
     if (input.value) storage.set(key, input.value);
@@ -150,16 +198,247 @@ const examDay = () => {
   paint();
 };
 
+// When a review comes round, in the learner's words.
+const DAY = 86_400_000;
+const comesRound = (ts, now = Date.now()) => {
+  const days = Math.round((ts - now) / DAY);
+  if (days <= 0) return "later today";
+  return days === 1 ? "tomorrow" : `in ${days} days`;
+};
+
+// Today's plan (home): the server wrote the steps; here they learn what only this browser knows,
+// which lessons are read and which reviews have come round, and the first open step becomes the
+// loud one. `.ready` shows the list (the style sheet holds it back so no step changes in view).
+const REVIEW_SET = 20;
+const todayPlan = () => {
+  const date = document.querySelector("[data-today-date]");
+  if (date) date.textContent = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
+  const plan = document.querySelector("[data-plan]");
+  if (!plan) return;
+  const parts = (li) => ({ link: li.querySelector("[data-plan-link]"), note: li.querySelector("[data-plan-note]"), go: li.querySelector("[data-plan-go]"), mark: li.querySelector(".plan-label .mark") });
+  // Writes a step: a title that links (or plain words when there is nothing to open), a note, a button.
+  const write = (li, { title, href = "", note = "", go = "", state = "" }) => {
+    const { link, note: line, go: button } = parts(li);
+    link.textContent = title;
+    if (href) link.href = href;
+    else link.replaceWith(span("plan-words", title));
+    line.replaceChildren(...[note].flat());
+    line.hidden = !line.textContent;
+    button.closest(".plan-go").hidden = !go;
+    if (go) Object.assign(button, { textContent: go, href });
+    li.classList.toggle("is-done", state === "done");
+    li.classList.toggle("is-idle", state === "idle");
+    li.hidden = false;
+  };
+
+  const readStep = (li) => {
+    const lessons = JSON.parse(li.dataset.candidates);
+    const read = readSet();
+    const at = lessons.findIndex((l) => !read.has(l.path));
+    const { where, whereTitle } = li.dataset;
+    const { mark } = parts(li);
+    if (at < 0) {
+      mark.classList.add("read");
+      return write(li, { title: lessons.length === 1 ? `The lesson of ${where} is read` : `All ${lessons.length} lessons of ${where} are read`, state: "done" });
+    }
+    const lesson = lessons[at];
+    mark.dataset.lesson = lesson.path;
+    const place = parsed(`${NS}.place`, {})?.[lesson.path];
+    write(li, {
+      title: lesson.title,
+      href: lesson.href,
+      note: `${lessons.length === 1 ? `The lesson of ${where}` : `Lesson ${at + 1} of ${lessons.length} in ${where}`}${whereTitle ? `: ${whereTitle}` : ""}.${place ? " You are part-way through it." : ""}`,
+      go: place ? "Carry on reading" : "Read this lesson",
+    });
+  };
+
+  const reviewStep = (li, { events, states, pool }) => {
+    const t = tally(pool, states);
+    const answered = activity(events).days.at(-1).count;
+    const { mark } = parts(li);
+    const due = Math.min(t.due, REVIEW_SET);
+    const next = Math.min(...pool.map((q) => states.get(q.id)).filter((st) => st.seen).map((st) => st.due));
+    const done = (title, note) => {
+      mark.className = "mark pass";
+      write(li, { title, note, state: "done" });
+    };
+    if (due && answered < REVIEW_SET)
+      return write(li, {
+        title: `Review ${plural(due, "question")}`,
+        href: practiceHref({ kind: "due", count: due, go: true }),
+        note: t.due > due ? `${t.due} are due. These ${due} have waited longest: about ${due} minutes.` : `Due again from earlier sessions: about ${plural(due, "minute")}.`,
+        go: "Start the review",
+      });
+    if (due) {
+      // A day's worth is answered: the rest can wait, and is one link away.
+      const more = Object.assign(document.createElement("a"), { href: practiceHref({ kind: "due", count: due, go: true }), textContent: `Review ${due} more` });
+      return done(`${answered} questions answered today`, [`${t.due} are still due. `, more]);
+    }
+    if (answered) return done("Reviews are done for today", Number.isFinite(next) ? `The next one comes round ${comesRound(next)}.` : "");
+    // Nothing due: new questions, on the first lesson you have read that still has some.
+    const fresh = tallyBy(pool, states, (q) => q.lesson);
+    const read = readSet();
+    // (A lesson counts as known ground once you have read it, or passed its module's drills.)
+    const lesson = all(".map .mod-body .lesson > .mark[data-lesson]").find((m) => (read.has(m.dataset.lesson) || m.closest(".mod.complete")) && fresh.get(m.dataset.lesson)?.fresh);
+    if (lesson) {
+      const n = Math.min(fresh.get(lesson.dataset.lesson).fresh, 10);
+      const title = lesson.nextElementSibling.firstChild.textContent;
+      return write(li, {
+        title: `Practise ${n} new ${n === 1 ? "question" : "questions"}`,
+        href: practiceHref({ scope: `lesson:${lesson.dataset.lesson}`, kind: "new", count: n, go: true }),
+        note: read.has(lesson.dataset.lesson) ? `On “${title}”, which you have read.` : `On “${title}”: you have passed that module's drills.`,
+        go: "Start practising",
+      });
+    }
+    if (t.seen) return done("Nothing is due today", Number.isFinite(next) ? `The next review comes round ${comesRound(next)}.` : "");
+    write(li, { title: "No reviews yet", href: "/practice", note: "Each lesson ends with its questions. The ones you practise come back here.", state: "idle" });
+  };
+
+  const steps = Object.fromEntries(all("[data-step]", plan).map((li) => [li.dataset.step, li]));
+  if (steps.read) readStep(steps.read);
+  if (steps.review && practiceState()) reviewStep(steps.review, practiceState());
+  const open = all("[data-step]", plan).filter((li) => !li.hidden && !li.matches(".is-done, .is-idle"));
+  for (const li of all("[data-step]", plan)) li.classList.toggle("is-now", li === open[0]);
+  const done = document.querySelector("[data-plan-done]");
+  if (done) done.hidden = open.length > 0;
+  plan.classList.add("ready");
+};
+
+// The course map (home): how many lessons of each module are read and how many of its questions you
+// know, drawn against the pass mark; a module opens when a link lands on it.
+const courseMap = () => {
+  const map = document.querySelector(".map");
+  if (!map) return;
+  const read = readSet();
+  for (const mod of all(".mod", map)) {
+    const marks = all(".mod-body .lesson > .mark[data-lesson]", mod);
+    const out = mod.querySelector("[data-mod-read]");
+    if (out && marks.length) out.textContent = `${marks.filter((m) => read.has(m.dataset.lesson)).length} of ${marks.length} read`;
+  }
+  const reveal = () => {
+    const target = location.hash.length > 1 && byId(decodeURIComponent(location.hash.slice(1)));
+    const fold = target && target.matches(".map > li") && target.querySelector("details");
+    if (fold) fold.open = true;
+  };
+  addEventListener("hashchange", reveal);
+  reveal();
+  // One button opens every module (to scan or search the whole course), and folds them back.
+  const button = document.querySelector("[data-map-all]");
+  if (button) {
+    const folds = all("details", map);
+    const first = folds.filter((d) => d.open);
+    button.hidden = folds.length < 2 || first.length === folds.length;
+    button.addEventListener("click", () => {
+      const open = button.getAttribute("aria-pressed") !== "true";
+      for (const d of folds) d.open = open || first.includes(d);
+      button.setAttribute("aria-pressed", String(open));
+      button.textContent = open ? "Fold the modules" : "Open every module";
+    });
+  }
+  const state = practiceState();
+  if (!state) return;
+  const { bank, states, pool } = state;
+  const notch = bank.exam?.passing?.raw ?? null;
+  const draw = (el, t, words) => {
+    if (!t) return;
+    const text = span("know-text", `${t.known} of ${t.total}`);
+    text.append(span("mod-word", " known"));
+    el.querySelector(".know-text").replaceWith(meter(t.known / t.total, (t.seen - t.known) / t.total, notch), text);
+    if (words) el.title = words;
+  };
+  const byModule = tallyBy(pool, states, (q) => q.module);
+  const byLesson = tallyBy(pool, states, (q) => q.lesson);
+  // The column is a count until this browser's answers are in it.
+  for (const head of all("[data-know-head]")) head.textContent = "Questions you know";
+  for (const el of all("[data-know-module]", map)) draw(el, byModule.get(el.dataset.knowModule));
+  for (const el of all("[data-know-lesson]", map)) draw(el, byLesson.get(el.dataset.knowLesson), "Practise this lesson's questions");
+  for (const el of all("[data-practise-note]", map)) {
+    const t = byModule.get(el.dataset.practiseNote);
+    if (t) el.textContent = [t.due ? `${t.due} due for review` : "", t.fresh ? `${t.fresh} not seen yet` : ""].filter(Boolean).join(", ");
+  }
+};
+
+// The end of a lesson: the square beside its questions fills as you come to know them.
+const lessonEnd = () => {
+  const mark = document.querySelector("[data-know-mark]");
+  const state = practiceState();
+  if (!mark || !state) return;
+  const t = tally(state.pool, state.states);
+  mark.className = `mark ${t.total && t.known === t.total ? "pass" : t.known ? "partial" : "none"}`;
+};
+
+// Where you stopped in a lesson: kept as you scroll, and offered (never jumped to) when you come back.
+const readingPlace = () => {
+  const offer = document.querySelector("[data-resume]");
+  const article = document.querySelector(".reading");
+  const path = document.body.dataset.page;
+  if (!offer || !article) return;
+  const key = `${NS}.place`;
+  const stored = parsed(key, {});
+  const places = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  const headings = all(":scope > :is(h2, h3)[id], :scope > section > .extra-in > :is(h2, h3)[id]", article);
+  const visible = (h) => !h.closest("[hidden]") && !collapsed(h);
+  const keep = () => {
+    // The newest thirty lessons: a place in one finished long ago is no use.
+    const kept = Object.entries(places).sort((a, b) => b[1].t - a[1].t).slice(0, 30);
+    storage.set(key, JSON.stringify(Object.fromEntries(kept)));
+  };
+  const saved = places[path];
+  const target = saved && byId(saved.h);
+  if (target && visible(target) && !location.hash && !readSet().has(path)) {
+    offer.querySelector("[data-resume-text]").textContent = `Last time you stopped at “${target.textContent.trim()}”.`;
+    offer.hidden = false;
+    offer.querySelector("[data-resume-go]").addEventListener("click", () => {
+      target.scrollIntoView({ behavior: motion() ? "smooth" : "auto" });
+      offer.hidden = true;
+    });
+  }
+  let frame = 0;
+  const note = () => {
+    frame = 0;
+    const end = document.querySelector(".lesson-end");
+    const past = headings.filter((h) => visible(h) && h.getBoundingClientRect().top < 160).at(-1);
+    // Read to the end, or marked as read: there is no place to come back to.
+    const finished = (end && end.getBoundingClientRect().top < innerHeight * 0.6) || readSet().has(path);
+    if (finished || !past) {
+      if (finished && places[path]) {
+        delete places[path];
+        keep();
+      }
+      return;
+    }
+    if (places[path]?.h === past.id) return;
+    places[path] = { h: past.id, t: Date.now() };
+    keep();
+  };
+  addEventListener("scroll", () => (frame ||= requestAnimationFrame(note)), { passive: true });
+  for (const box of all("[data-read-toggle]")) box.addEventListener("change", note);
+};
+
+// What Find knows about a row that isn't a command: its title, then its other words (what kind of
+// page it is, its file name, words the server added).
+const rowRecord = (li) => ({
+  t: li.querySelector(".f-title")?.textContent ?? "",
+  k: [li.dataset.words ?? "", li.querySelector(".f-path")?.textContent ?? ""],
+  c: "",
+  m: "",
+  r: "",
+  g: "",
+});
+
 const finder = () => {
   const dialog = byId("finder");
   if (!dialog) return;
   const input = byId("find"),
-    lessons = byId("results"),
-    actions = byId("actions"),
-    commands = byId("commands"),
     empty = byId("empty"),
     results = byId("finder-results");
-  const records = JSON.parse(byId("command-data")?.textContent || "[]");
+  const commands = JSON.parse(byId("command-data")?.textContent || "[]");
+  // Every row with what it is matched on, in the order the server wrote them.
+  const groups = all(".find-group", results).map((group, order) => {
+    const list = group.querySelector(".results");
+    const rows = [...list.children].map((li, at) => ({ li, at, record: list.id === "commands" ? commands[Number(li.dataset.i)] : rowRecord(li) }));
+    return { group, list, rows, order };
+  });
   all('[role="option"]', results).forEach((row, n) => (row.id = `find-${n}`));
   const rows = () => all('li:not([hidden]) > [role="option"]', results);
   // One row is always the one Enter opens. Typing stays in the field; the arrow keys and the
@@ -176,42 +455,25 @@ const finder = () => {
     input.setAttribute("aria-activedescendant", active.id);
     if (scroll) active.scrollIntoView({ block: "nearest" });
   };
+  // Every typed word must match a row somewhere; a near miss (a typo, a word's first letters) still
+  // counts, but well below a real match, so weak rows drop out once anything matches well.
   const filter = () => {
-    const query = input.value.trim().toLowerCase();
-    const terms = query.split(/\s+/).filter(Boolean);
-    const has = (li) => {
-      const text = `${li.textContent} ${li.dataset.words ?? ""}`.toLowerCase();
-      return terms.every((t) => text.includes(t));
-    };
+    const words = tokens(input.value);
+    const allowed = (li) => !(li.classList.contains("extra") && !extrasOn()) && (words.length > 0 || !li.classList.contains("more"));
+    for (const g of groups) for (const row of g.rows) row.score = allowed(row.li) ? scoreRecord(words, row.record) : 0;
+    const best = Math.max(0, ...groups.flatMap((g) => g.rows.map((row) => row.score)));
     let count = 0;
-    // Places are always offered; a setting only when it is typed for.
-    for (const li of actions.children) {
-      li.hidden = !has(li) || (li.classList.contains("setting") && !terms.length);
-      if (!li.hidden) count++;
+    for (const g of groups) {
+      const shown = g.rows.filter((row) => row.score > 0 && (!words.length || row.score >= best * 0.4));
+      for (const row of g.rows) row.li.hidden = !shown.includes(row);
+      // Best match first; the written order breaks ties, and stands when nothing is typed.
+      g.list.append(...[...g.rows].sort((a, b) => (words.length ? b.score - a.score : 0) || a.at - b.at).map((row) => row.li));
+      g.group.hidden = !shown.length;
+      g.top = Math.max(0, ...shown.map((row) => row.score));
+      count += shown.length;
     }
-    actions.closest(".find-group").hidden = ![...actions.children].some((li) => !li.hidden);
-    // Lessons and drills: every typed word must appear in the title or path.
-    let found = 0;
-    for (const li of lessons.children) {
-      li.hidden = !has(li) || (li.classList.contains("extra") && !extrasOn());
-      if (!li.hidden) found++;
-    }
-    count += found;
-    lessons.closest(".find-group").hidden = !found;
-    // Commands: fuzzy score, best match first; the authored order breaks ties.
-    if (commands) {
-      const words = tokens(query);
-      const ranked = [...commands.children].map((li) => {
-        const i = Number(li.dataset.i);
-        const score = scoreRecord(words, records[i]);
-        li.hidden = !score || (li.classList.contains("extra") && !extrasOn());
-        if (!li.hidden) count++;
-        return { li, score, i };
-      });
-      ranked.sort((a, b) => b.score - a.score || a.i - b.i);
-      commands.append(...ranked.map((r) => r.li));
-      commands.closest(".find-group").hidden = !ranked.some((r) => !r.li.hidden);
-    }
+    // The group holding the best match comes first, so Enter opens it.
+    results.append(...[...groups].sort((a, b) => (words.length ? b.top - a.top : 0) || a.order - b.order).map((g) => g.group));
     empty.hidden = count > 0;
     results.scrollTop = 0;
     choose(null);
@@ -279,6 +541,37 @@ const finder = () => {
   });
 };
 
+// A page that isn't there: the lessons and drills whose names are closest to the address asked for.
+const lostNear = () => {
+  const box = document.querySelector("[data-lost-near]");
+  if (!box) return;
+  let asked = location.pathname;
+  try {
+    asked = decodeURIComponent(asked);
+  } catch {}
+  // The address's own words, without the folders and endings every page shares.
+  const words = tokens(asked).filter((w) => !["read", "docs", "drills", "mocks", "md"].includes(w) && !/^\d+$/.test(w));
+  if (!words.length) return;
+  const near = all("#results > li")
+    .map((li) => ({ li, score: words.reduce((sum, w) => sum + scoreRecord([w], rowRecord(li)), 0) }))
+    .filter((row) => row.score > 0)
+    .sort((a, b) => b.score - a.score)
+    // Only pages about as close as the closest: a weak match is a wrong turn offered twice.
+    .filter((row, i, rows) => row.score >= rows[0].score * 0.6)
+    .slice(0, 3);
+  if (!near.length) return;
+  box.querySelector("ul").append(...near.map(({ li }) => {
+    const copy = li.cloneNode(true);
+    copy.hidden = false;
+    for (const el of all("[id], [role]", copy)) {
+      el.removeAttribute("id");
+      el.removeAttribute("role");
+    }
+    return copy;
+  }));
+  box.hidden = false;
+};
+
 // Code keeps its own line breaks; "Wrap lines" folds long ones for reading.
 const codeTools = () => {
   for (const pre of all("article pre:has(code)")) {
@@ -341,20 +634,17 @@ const codeTools = () => {
   }
 };
 
-// The module list is always open beside the page on wide screens and folded above it on narrow ones.
+// The module list is a fold only without scripts. With them it is always open: beside the page on
+// wide screens, and in the Contents sheet on narrow ones.
 const rail = () => {
   const nav = document.querySelector(".module-nav");
   if (!nav) return;
-  const wide = matchMedia("(min-width: 64rem)");
-  const fit = () => (nav.open = wide.matches);
-  fit();
-  wide.addEventListener("change", fit);
-  nav.querySelector("summary").addEventListener("click", (e) => {
-    if (wide.matches) e.preventDefault();
-  });
+  nav.open = true;
+  nav.querySelector("summary").addEventListener("click", (e) => e.preventDefault());
 };
 
-// Highlight the section being read in "On this page".
+// "On this page" shows where you are: the section being read is marked, and the ones above it
+// are filled in, so the list's edge grows down the page as you read.
 const contents = () => {
   const links = all(".toc a");
   if (!links.length) return;
@@ -364,9 +654,12 @@ const contents = () => {
   let frame = 0;
   const update = () => {
     frame = 0;
-    let current = targets.find(([, heading]) => !heading.closest("[hidden]") && !collapsed(heading));
-    for (const t of targets) if (!t[1].closest("[hidden]") && !collapsed(t[1]) && t[1].getBoundingClientRect().top < 140) current = t;
-    for (const [a] of targets) a.removeAttribute("aria-current");
+    const shown = targets.filter(([, heading]) => !heading.closest("[hidden]") && !collapsed(heading));
+    const current = shown.filter(([, heading]) => heading.getBoundingClientRect().top < 140).at(-1) ?? shown[0];
+    for (const [a] of targets) {
+      a.removeAttribute("aria-current");
+      a.closest("li").classList.toggle("past", shown.findIndex((t) => t[0] === a) < shown.indexOf(current) && shown.some((t) => t[0] === a));
+    }
     current?.[0].setAttribute("aria-current", "true");
   };
   addEventListener("scroll", () => (frame ||= requestAnimationFrame(update)), { passive: true });
@@ -877,14 +1170,19 @@ const shortcuts = () => {
 // Start last, once every declaration above is initialized.
 display();
 shortcuts();
+todayPlan();
 lastPage();
 readMarks();
+courseMap();
 finder();
+lostNear();
 codeTools();
 rail();
 environment();
 welcomeLink();
 contents();
+lessonEnd();
+readingPlace();
 runs();
 timer();
 extras();
@@ -899,28 +1197,94 @@ const headerExam = () => {
   const now = new Date();
   const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
   if (days < 0) return;
-  el.textContent = days === 0 ? "Exam day" : days === 1 ? "Exam tomorrow" : `${days} days to exam`;
+  if (days <= 1) el.textContent = days === 0 ? "Exam day" : "Exam tomorrow";
+  else el.replaceChildren(`${days} days`, span("mexam-more", " to exam"));
   el.hidden = false;
 };
 headerExam();
 
-// The lesson's side menu can slide away, and the reading column takes the full width. The choice is kept in this browser.
-const railToggle = () => {
+// The side menu. On a wide screen it slides away and the reading column takes the full width (kept
+// in this browser). On a narrow one it is the Contents sheet: this page's sections and its module,
+// opened from the header or the phone's bottom bar, closed by Esc, a tap outside or a choice.
+const sideMenu = () => {
   const page = document.querySelector(".page.with-rail");
+  const panel = document.querySelector(".rail");
   const button = document.querySelector("[data-rail-toggle]");
-  if (!page || !button) return;
-  button.hidden = false;
-  const show = (open) => {
-    page.classList.toggle("rail-off", !open);
-    button.setAttribute("aria-pressed", String(open));
+  if (!page || !panel || !button) return;
+  const root = document.documentElement;
+  const narrow = matchMedia("(max-width: 63.99rem)");
+  const openers = [button, ...all("[data-contents]")];
+  for (const b of openers) b.hidden = false;
+  const backdrop = Object.assign(document.createElement("div"), { className: "sheet-backdrop" });
+  let wideOpen = storage.get(`${NS}.rail`) !== "off";
+  let opener = null;
+  const sheetOpen = () => root.classList.contains("sheet-open");
+  const paint = () => {
+    page.classList.toggle("rail-off", !wideOpen);
+    button.setAttribute("aria-pressed", String(narrow.matches ? sheetOpen() : wideOpen));
+    for (const b of all("[data-contents]")) b.setAttribute("aria-expanded", String(sheetOpen()));
   };
-  let open = storage.get(`${NS}.rail`) !== "off";
-  show(open);
-  button.addEventListener("click", () => {
-    open = !open;
-    storage.set(`${NS}.rail`, open ? "on" : "off");
-    show(open);
+  // While the sheet is open it is a dialog, and the page behind it is out of reach of Tab and of a
+  // screen reader's cursor.
+  const behind = () => all(".site, .site-foot, .dock, .page-head, .reading");
+  const sheet = (open, from = null) => {
+    if (open === sheetOpen()) return;
+    root.classList.toggle("sheet-open", open);
+    for (const el of behind()) el.inert = open;
+    // In the sheet this page's sections come first: they are what a reader in mid-lesson wants.
+    // Moved, not restyled, so the order you see is the order Tab and a screen reader follow.
+    const toc = panel.querySelector(".toc");
+    if (toc) open ? panel.querySelector(".sheet-head").after(toc) : panel.append(toc);
+    if (open) {
+      opener = from;
+      panel.before(backdrop);
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-modal", "true");
+      panel.querySelector("[data-sheet-close]")?.focus({ preventScroll: true });
+    } else {
+      backdrop.remove();
+      panel.removeAttribute("role");
+      panel.removeAttribute("aria-modal");
+      opener?.focus({ preventScroll: true });
+    }
+    paint();
+  };
+  for (const b of openers)
+    b.addEventListener("click", () => {
+      if (narrow.matches) return sheet(!sheetOpen(), b);
+      wideOpen = !wideOpen;
+      storage.set(`${NS}.rail`, wideOpen ? "on" : "off");
+      paint();
+    });
+  backdrop.addEventListener("click", () => sheet(false));
+  panel.addEventListener("click", (e) => {
+    if (e.target.closest("a, [data-sheet-close]")) sheet(false);
   });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && sheetOpen()) sheet(false);
+  });
+  narrow.addEventListener("change", () => sheet(false));
+  paint();
 };
-railToggle();
+
+// The phone's bottom bar steps aside while you read down a page, and comes back when you scroll up
+// or reach the end.
+const dock = () => {
+  const bar = document.querySelector("[data-dock]");
+  if (!bar) return;
+  let last = scrollY,
+    frame = 0;
+  const update = () => {
+    frame = 0;
+    const y = scrollY;
+    if (Math.abs(y - last) < 8) return;
+    const atEnd = innerHeight + y >= document.documentElement.scrollHeight - 96;
+    bar.classList.toggle("away", y > last && y > 160 && !atEnd && !document.documentElement.classList.contains("sheet-open"));
+    last = y;
+  };
+  addEventListener("scroll", () => (frame ||= requestAnimationFrame(update)), { passive: true });
+};
+
+sideMenu();
+dock();
 glide();

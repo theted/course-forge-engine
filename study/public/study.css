@@ -90,6 +90,9 @@
   --wide: 80rem;
   --gutter: clamp(1rem, 4vw, 2.5rem);
   --bar: 3.5rem;
+  /* The phone's bottom bar: its height, and 0 where there is none, so anything fixed above it
+     (the practice timer) can add it without asking the screen's width. */
+  --dock: 0rem;
   --r-s: 3px;
   --r-m: 6px;
   --r-l: 10px;
@@ -119,6 +122,8 @@
 }
 html {
   scrollbar-color: var(--rule-strong) var(--paper);
+  /* Room for the sticky header above whatever a link lands on. (Headings add no margin of their
+     own: the two stacked, and a section opened from "On this page" began a third of the way down.) */
   scroll-padding-top: calc(var(--bar) + 1.25rem);
 }
 body {
@@ -578,13 +583,14 @@ button[aria-busy="true"] {
   color: var(--ink);
 }
 
-/* Mini course line: progress on every page, with this page's slot ringed. */
+/* The course line in small, on every page: one box a module, filling slot by slot as its drills
+   pass. The slot you are on is ringed; the box your next task is in carries the accent. */
 .ministrip {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.75rem;
   margin-left: auto;
-  padding: 0.35rem 0.5rem;
+  padding: 0.4rem 0.6rem;
   border-radius: var(--r-m);
   color: var(--ink-2);
   text-decoration: none;
@@ -597,54 +603,57 @@ button[aria-busy="true"] {
 }
 .mcells {
   display: flex;
-  align-items: flex-end;
-  gap: 5px;
+  align-items: center;
+  gap: 3px;
 }
 .mgroup {
   display: flex;
-  align-items: flex-end;
-  gap: 2px;
+  gap: 1.5px;
+  padding: 2px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+}
+.mgroup:has(.next) {
+  border-color: var(--accent);
 }
 .mcell {
-  width: 6px;
-  height: 16px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 1.5px;
+  width: 5px;
+  height: 10px;
+  border-radius: 1px;
 }
-.mcell.twin {
-  height: 9px;
-  border-style: dashed;
+/* Optional tasks aren't on the line, unless you are on one. */
+.mcell.twin:not(.here) {
+  display: none;
 }
 .mcell.pass {
   background: var(--pass);
-  border-color: var(--pass);
 }
 .mcell.partial {
-  border-color: var(--pass);
   background: linear-gradient(to top, var(--pass) 50%, transparent 50%);
 }
 .mcell.next {
-  border-color: var(--accent);
   background: var(--accent);
-  height: 6px;
-  translate: 0 -5px;
-  border-radius: 50%;
 }
 .mcell.here {
   outline: 1.5px solid var(--ink);
-  outline-offset: 1.5px;
+  outline-offset: 1px;
 }
 .mcount {
-  font: 700 0.86rem/1 var(--sans);
+  font: 700 0.93rem/1 var(--sans);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
+  white-space: nowrap;
+}
+.mof {
+  font-weight: 400;
+  color: var(--ink-2);
 }
 .mexam {
-  font-size: 0.86rem;
+  font-size: 0.93rem;
   line-height: 1;
   color: var(--accent);
   white-space: nowrap;
-  padding-left: 0.6rem;
+  padding-left: 0.75rem;
   border-left: 1px solid var(--rule);
 }
 
@@ -818,6 +827,80 @@ button[aria-busy="true"] {
   margin: 0;
 }
 
+/* ---------- The phone's bar: the course, practice, Find and this page's contents, under the thumb ---------- */
+.dock {
+  display: none;
+}
+@media (max-width: 52rem) {
+  body:has(.dock) {
+    --dock: calc(3.5rem + env(safe-area-inset-bottom));
+    padding-bottom: var(--dock);
+  }
+  .dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    height: var(--dock);
+    padding: 0 max(0.4rem, env(safe-area-inset-left)) env(safe-area-inset-bottom);
+    border-top: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--paper) 92%, transparent);
+    backdrop-filter: blur(10px);
+    transition: translate 0.24s var(--ease);
+  }
+  /* It steps aside while you read down the page (study.js), and for a practice session or a mock
+     exam, whose own bar belongs at the bottom edge. */
+  .dock.away,
+  body:has(.practice.in-session, [data-mock-run]:not([hidden])) .dock {
+    translate: 0 110%;
+  }
+  body:has(.practice.in-session, [data-mock-run]:not([hidden])) {
+    --dock: 0rem;
+  }
+  .dock :is(a, button),
+  .dock :is(a, button):hover {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.2rem;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-m);
+    background: none;
+    color: var(--ink-2);
+    font: 600 0.74rem/1 var(--sans);
+    text-decoration: none;
+    box-shadow: none;
+  }
+  .dock [hidden] {
+    display: none;
+  }
+  .dock .icon {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+  .dock :is(a, button):active {
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+    translate: none;
+  }
+  .dock :is(a, button):focus-visible {
+    outline-offset: -4px;
+  }
+  /* Where you are: the accent, a stroke above it and a heavier word (never colour alone). */
+  .dock :is([aria-current="page"], [aria-expanded="true"]) {
+    color: var(--ink);
+    font-weight: 800;
+    box-shadow: inset 0 3px var(--accent);
+    border-radius: 0 0 var(--r-m) var(--r-m);
+  }
+  .dock :is([aria-current="page"], [aria-expanded="true"]) .icon {
+    color: var(--accent);
+  }
+}
+
 /* ---------- Footer ---------- */
 .site-foot {
   border-top: 1px solid var(--rule);
@@ -858,8 +941,45 @@ button[aria-busy="true"] {
 .lost h1 {
   margin-top: 0.4em;
 }
+/* The pages whose names come closest to the address asked for (study.js fills the list). */
+.lost-near {
+  margin-top: 2.2rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--rule-strong);
+}
+.lost-near h2 {
+  margin: 0 0 0.4rem;
+  font: 700 1.02rem/1.3 var(--sans);
+  letter-spacing: 0;
+}
+.lost-near .results a,
+.lost-near .results a:hover {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 0.7rem;
+  margin-inline: -0.65rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--r-m);
+  color: var(--ink);
+  text-decoration: none;
+}
+.lost-near .results a:hover {
+  background: var(--accent-tint);
+}
 
 /* ---------- Narrow header ---------- */
+/* On the narrowest screens the countdown is the figure alone; its words stay for a screen reader. */
+@media (max-width: 26rem) {
+  .mexam-more {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 /* Beside the progress line, the course code alone names the app. */
 @media (max-width: 96rem) {
   .bar:has(.ministrip) .brand-name {
@@ -872,9 +992,6 @@ button[aria-busy="true"] {
   }
 }
 @media (max-width: 62rem) {
-  .mexam {
-    display: none;
-  }
   .brand-name {
     display: none;
   }
@@ -898,25 +1015,38 @@ button[aria-busy="true"] {
     overflow-x: auto;
     scrollbar-width: none;
   }
+  /* Course and Practice are under the thumb, in the bottom bar: the top row keeps the rest. */
+  .primary a:is([href="/"], [href="/practice"]) {
+    display: none;
+  }
+  .primary:not(:has(a:not([href="/"], [href="/practice"]))) {
+    display: none;
+  }
+  .bar:not(:has(.primary a:not([href="/"], [href="/practice"]))) {
+    padding-bottom: 0.5rem;
+  }
   .tools {
     margin-left: auto;
   }
+  /* The count and the days left, in words; the picture of the line needs more room. */
+  .bar {
+    column-gap: 0.6rem;
+  }
   .ministrip {
-    margin-left: 0;
+    gap: 0.55rem;
     padding-inline: 0.2rem;
+  }
+  .ministrip + .tools {
+    margin-left: 0;
   }
   .ministrip .mcells {
     display: none;
   }
+  .mexam {
+    display: inline;
+    padding-left: 0.55rem;
+  }
   .find-open,
-  .find-open:hover {
-    min-width: 0;
-    padding: 0.45rem 0.6rem;
-  }
-  .find-open kbd,
-  .find-word {
-    display: none;
-  }
   .rail-toggle {
     display: none;
   }
@@ -1051,28 +1181,255 @@ li.plain {
   background: var(--accent);
 }
 
-/* ---------- Home: where you stand ---------- */
-.hero {
-  position: relative;
-  isolation: isolate;
+/* ---------- Home: today ---------- */
+/* What to do today, in the order a day goes: review, read, drill. The first step still open is the
+   one loud thing on the page; the others wait as plain lines, and a finished one is ticked. */
+.today .issue {
+  margin: 0 0 1.5rem;
 }
-.hero-top {
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 2.5rem clamp(2rem, 5vw, 4.5rem);
+  margin: 0.4rem 0 1rem;
+  align-items: start;
+}
+.cols.one {
+  grid-template-columns: minmax(0, var(--measure));
+}
+.today-kicker {
+  margin: 0;
+  font: 700 1rem/1.4 var(--sans);
+  letter-spacing: 0;
+  color: var(--accent);
+}
+.today-date {
+  margin-left: 0.5em;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.today-date:empty {
+  display: none;
+}
+.plan {
+  list-style: none;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+/* study.js completes the steps from what this browser knows. Until it has, the list keeps its
+   room but isn't shown, so no step changes in view; if the script never runs, it shows anyway. */
+.js .plan:not(.ready) {
+  visibility: hidden;
+  animation: show-late 0s 1.5s forwards;
+}
+@keyframes show-late {
+  to {
+    visibility: visible;
+  }
+}
+.plan-step {
+  display: grid;
+  grid-template-columns: 6.6rem minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: baseline;
+  padding: 0.8rem 0 0.85rem;
+  border-bottom: 1px solid var(--rule);
+}
+.plan-label {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.plan-label .mark {
+  margin-right: 0.6rem;
+}
+.plan-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.plan-title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.plan-title a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+}
+.plan-title .id {
+  margin-right: 0.15em;
+}
+.plan-note,
+.plan .drill-facts {
+  margin: 0.15rem 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.plan-go {
+  display: none;
+}
+.plan-step:is(.is-done, .is-idle) .plan-title {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.plan-step.is-done .plan-label {
+  color: var(--pass);
+}
+/* The step to do now, highlighted as in a workbook. */
+.plan-step.is-now {
+  padding: 1.15rem 0 1.5rem;
+}
+.plan-step.is-now .plan-label {
+  color: var(--accent);
+}
+.plan-step.is-now .plan-title {
+  margin: 0 0 0.65rem;
+  font: 640 clamp(1.75rem, 1.2rem + 2vw, 2.6rem) / 1.14 var(--display);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.plan-step.is-now .plan-title a {
+  background: linear-gradient(transparent 58%, var(--hl-wash) 58% 86%, var(--hl-line) 86% 93%, transparent 93%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.plan-step.is-now .plan-title a:hover {
+  text-decoration: none;
+  background: linear-gradient(transparent 8%, var(--hl-wash) 8% 86%, var(--hl-line) 86% 93%, transparent 93%);
+}
+.plan-step.is-now .plan-title .id {
+  font-weight: 500;
+}
+.plan-step.is-now :is(.plan-note, .drill-facts) {
+  font-size: 0.97rem;
+}
+.plan-step.is-now .plan-go {
+  display: flex;
+  margin-top: 1.15rem;
+}
+.plan code {
+  font-size: 0.88em;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  padding: 0.06em 0.3em;
+  border-radius: var(--r-s);
+}
+.plan-done {
+  margin: 1rem 0 0;
+  font-weight: 650;
+  color: var(--pass);
+}
+.resume {
+  margin: 1.1rem 0 0;
+  color: var(--ink-2);
+}
+
+/* Beside the plan: the days left, how ready you are, and anything half done. */
+.side {
+  display: grid;
+  gap: 1.8rem;
+}
+.side section {
+  padding-top: 1rem;
+  border-top: 2px solid var(--rule-strong);
+}
+.side h2 {
+  margin: 0 0 0.5rem;
+  font: 700 1.02rem/1.3 var(--sans);
+  letter-spacing: 0;
+}
+.side p {
+  margin: 0.4rem 0;
+}
+/* The exam date: a figure once it is set, a question until then. */
+.exam-day {
+  display: grid;
+  justify-items: start;
+  gap: 0.15rem;
+}
+.exam-count {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.side .exam-count {
+  margin: 0;
+}
+.exam-num {
+  font: 640 2.5rem/1 var(--display);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.exam-words {
+  max-width: 12rem;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.exam-set {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.exam-set input {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  padding: 0.2rem 0.45rem;
+}
+.exam-day.set .exam-set input:not(:hover, :focus) {
+  margin-left: -0.45rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+.toolbox {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  columns: 2 11rem;
+  column-gap: 1.5rem;
+}
+.toolbox li {
+  padding: 0.15rem 0;
+  break-inside: avoid;
+}
+
+/* ---------- Home: the course ---------- */
+/* Where you stand: the share passed, the course line, then the map of modules. */
+.course {
+  margin-top: 3.8rem;
+  /* The map's columns, shared by its heads and every row: number, title, lessons, drills, the
+     questions you know (when the course has questions), the module's drawing, the fold's arrow. */
+  --map-cols: 2.4rem minmax(11rem, 1.3fr) 7.5rem 8rem 2rem 1.1rem;
+  --map-areas: "num title read drills art fold";
+}
+.course.asks {
+  --map-cols: 2.4rem minmax(11rem, 1.3fr) 7.5rem 8rem minmax(11rem, 1fr) 2rem 1.1rem;
+  --map-areas: "num title read drills know art fold";
+}
+.course-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 1rem 1.4rem;
 }
-.hero h1 {
+.course-head h2 {
   margin: 0;
   font-size: clamp(1.4rem, 1.1rem + 1.3vw, 1.95rem);
   line-height: 1.15;
 }
-.pace {
+.pace,
+.course-intro {
   margin: 0.3rem 0 0;
   color: var(--ink-2);
 }
-.hero .issue {
-  margin: 0.7rem 0 0;
+.map-all {
+  align-self: end;
 }
 
 /* The share of core tasks passed: solid for passes, hatched for partial passes. */
@@ -1120,49 +1477,6 @@ li.plain {
 .ring-pct {
   font-size: 0.62em;
   margin-left: 0.05em;
-  color: var(--ink-2);
-}
-
-/* The exam date: a figure once it is set, a question until then. */
-.exam-day {
-  display: grid;
-  justify-items: end;
-  gap: 0.15rem;
-  text-align: right;
-}
-.exam-count {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  margin: 0;
-}
-.exam-num {
-  font: 640 2.5rem/1 var(--display);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-.exam-words {
-  max-width: 11.5rem;
-  font-size: 0.9rem;
-  line-height: 1.3;
-  text-align: left;
-  color: var(--ink-2);
-}
-.exam-set {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 0.9rem;
-  color: var(--ink-2);
-}
-.exam-set input {
-  font-family: var(--mono);
-  font-size: 0.82rem;
-  padding: 0.2rem 0.45rem;
-}
-.exam-day.set .exam-set input:not(:hover, :focus) {
-  border-color: transparent;
-  background: transparent;
   color: var(--ink-2);
 }
 
@@ -1334,134 +1648,62 @@ li.plain {
   gap: 0.45rem;
 }
 
-/* ---------- Home: the next step, and the side column ---------- */
-.cols {
+/* The course map: a row a module, folded. Done, under way and still ahead each look their part:
+   a tick, the accent with the row open, a plain number. */
+.map-heads,
+.mod summary {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 2.5rem clamp(2rem, 5vw, 4.5rem);
-  margin: 3rem 0 1rem;
-  align-items: start;
+  grid-template-columns: var(--map-cols);
+  grid-template-areas: var(--map-areas);
+  column-gap: 1.2rem;
+  align-items: center;
 }
-.next-kicker {
-  margin: 0;
-  font: 700 1rem/1.4 var(--sans);
-  letter-spacing: 0;
-  color: var(--accent);
-}
-.next-kicker span {
-  font-weight: 400;
-  color: var(--ink-2);
-}
-/* The one loud thing on the page: the next task, highlighted as in a workbook. */
-.next-task {
-  margin: 0.35rem 0 0.8rem;
-  font: 640 clamp(1.8rem, 1.2rem + 2.2vw, 2.75rem) / 1.14 var(--display);
-  letter-spacing: -0.015em;
-  text-wrap: balance;
-}
-.next-task a {
-  color: var(--ink);
-  text-decoration: none;
-  background: linear-gradient(transparent 58%, var(--hl-wash) 58% 86%, var(--hl-line) 86% 93%, transparent 93%);
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-.next-task a:hover {
-  background: linear-gradient(transparent 8%, var(--hl-wash) 8% 86%, var(--hl-line) 86% 93%, transparent 93%);
-}
-.next-task .id {
-  margin-right: 0.15em;
-  font-weight: 500;
-}
-.next-up.done .next-task {
-  color: var(--pass);
-}
-.steps {
-  list-style: none;
-  padding: 0;
-  margin: 1.3rem 0 0;
-  border-top: 1px solid var(--rule);
-}
-.steps > li {
-  display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr);
-  gap: 1rem;
-  padding: 0.65rem 0;
-  border-bottom: 1px solid var(--rule);
-}
-.steps p {
-  margin: 0;
-}
-.step-label {
+.map-heads {
+  margin: 2.4rem 0 0;
+  padding-bottom: 0.45rem;
+  font-size: 0.82rem;
   font-weight: 700;
   color: var(--ink-2);
 }
-.next-up .run-row {
-  margin-top: 1.3rem;
+.map-heads span:nth-child(1) {
+  grid-column: num-start / title-end;
 }
-.next-up code,
-.hero code {
-  font-size: 0.88em;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  padding: 0.06em 0.3em;
-  border-radius: var(--r-s);
+.map-heads span:nth-child(2) {
+  grid-area: read;
 }
-.resume {
-  margin: 1.1rem 0 0;
-  color: var(--ink-2);
+.map-heads span:nth-child(3) {
+  grid-area: drills;
 }
-.side {
-  display: grid;
-  gap: 1.8rem;
-}
-.side section {
-  padding-top: 1rem;
-  border-top: 2px solid var(--rule-strong);
-}
-.side h2 {
-  margin: 0 0 0.5rem;
-  font: 700 1.02rem/1.3 var(--sans);
-  letter-spacing: 0;
-}
-.side p {
-  margin: 0.4rem 0;
-}
-.toolbox {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  columns: 2 11rem;
-  column-gap: 1.5rem;
-}
-.toolbox li {
-  padding: 0.15rem 0;
-  break-inside: avoid;
-}
-
-/* ---------- Home: course map ---------- */
-.course {
-  margin-top: 3.5rem;
-}
-.course h2 {
-  margin: 0;
-}
-.course-intro {
-  color: var(--ink-2);
-  margin: 0.4rem 0 1.3rem;
+.map-heads span:nth-child(4) {
+  grid-area: know;
 }
 .map {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 2px solid var(--ink);
+  border-top: 1.5px solid var(--ink);
 }
 .mod {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
-  gap: 0.8rem clamp(1.5rem, 4vw, 3.5rem);
-  padding: 1.35rem 0;
   border-bottom: 1px solid var(--rule);
+}
+.mod summary {
+  /* Room at the sides for the hover wash and the focus ring; the columns stay where they were. */
+  margin: 0 -0.6rem;
+  padding: 0.8rem 0.6rem;
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--r-s);
+  transition: background-color 0.15s;
+}
+.mod summary::-webkit-details-marker {
+  display: none;
+}
+.mod summary:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.mod summary:focus-visible {
+  outline-offset: -3px;
 }
 /* The module your next task is in carries the accent down its edge. */
 .mod.current::before {
@@ -1472,25 +1714,19 @@ li.plain {
   border-radius: 2px;
   background: var(--accent);
 }
-.mod:target {
+.map > li:target {
   background: linear-gradient(90deg, var(--accent-tint), transparent 70%);
 }
-.mod-head {
-  display: grid;
-  grid-template-columns: 2.6rem minmax(0, 1fr) auto;
-  gap: 0.1rem 0.6rem;
-  align-content: start;
-}
 .mod-num {
-  grid-row: span 2;
-  font: 640 1.75rem/1.15 var(--display);
+  grid-area: num;
+  font: 640 1.55rem/1 var(--display);
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
 .mod-num svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  margin-top: 0.15rem;
+  display: block;
+  width: 1.4rem;
+  height: 1.4rem;
   fill: none;
   stroke: currentColor;
   stroke-width: 2.2;
@@ -1504,27 +1740,65 @@ li.plain {
   color: var(--accent);
 }
 .mod h3 {
-  grid-column: 2;
-  margin: 0.15rem 0 0;
-  font-size: 1.1rem;
-}
-.mod-count {
-  grid-column: 2;
+  grid-area: title;
   margin: 0;
-  font-size: 0.86rem;
+  font-size: 1.08rem;
+  line-height: 1.3;
+}
+.mod-here {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font: 700 0.78rem/1.55 var(--sans);
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+.mod-fact {
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
-.mod.complete .mod-count {
+.mod-read {
+  grid-area: read;
+}
+.mod-drills {
+  grid-area: drills;
+}
+.mod.complete .mod-drills {
   color: var(--pass);
   font-weight: 650;
 }
+.mod-none {
+  color: var(--ink-2);
+}
+/* The questions of a module, against the pass mark: known is solid, missed is hatched, the notch
+   is what the exam asks. The figure keeps its width, so the bars line up down the page. */
+.mod-know {
+  grid-area: know;
+  display: grid;
+  grid-template-columns: minmax(3rem, 1fr) 4.6rem;
+  align-items: center;
+  gap: 0.8rem;
+}
+.mod-know > .know-text:only-of-type,
+.mod-know > .mod-none {
+  grid-column: 1 / -1;
+}
+.mod-know .meter,
+.know .meter {
+  margin: 0;
+}
+.mod-know .mod-word {
+  display: none;
+}
 /* One small line drawing a module (course.yaml: icon). */
 .mod-art {
-  grid-column: 3;
-  grid-row: 1 / span 2;
-  width: 2.1rem;
-  height: 2.1rem;
-  margin-top: 0.2rem;
+  grid-area: art;
+  width: 1.8rem;
+  height: 1.8rem;
   fill: none;
   stroke: var(--rule-strong);
   stroke-width: 1.5;
@@ -1534,16 +1808,104 @@ li.plain {
 .mod.complete .mod-art {
   stroke: var(--pass);
 }
+.mod-chevron {
+  grid-area: fold;
+  justify-self: center;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: -0.25rem;
+  border: solid var(--ink-2);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  transition:
+    rotate 0.2s var(--ease),
+    margin 0.2s var(--ease);
+}
+.mod details[open] .mod-chevron {
+  margin-top: 0.25rem;
+  rotate: -135deg;
+}
 .mod-body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.6rem clamp(1.5rem, 3vw, 3rem);
   align-items: start;
+  padding: 0.2rem 0 1.4rem 3.6rem;
   font-size: 0.96rem;
+}
+/* A lesson's own questions: how many you know, and a session of them one click away. */
+.know {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding-left: 0.75rem;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.know:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+}
+.know .meter {
+  width: 3.2rem;
+  height: 0.45rem;
+}
+.mod-practise {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin: 0.5rem 0 0;
+}
+.mod-practise .button {
+  padding: 0.3rem 0.85rem;
+  font-size: 0.93rem;
+}
+.mod-practise-note {
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.course-tools {
+  margin-top: 2.8rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--rule-strong);
+}
+.course-tools h2 {
+  margin: 0 0 0.5rem;
+  font: 700 1.02rem/1.3 var(--sans);
+  letter-spacing: 0;
+}
+.course-tools .toolbox {
+  columns: 4 11rem;
 }
 
 /* ---------- Home on narrower screens ---------- */
 @media (max-width: 68rem) {
+  .course,
+  .course.asks {
+    --map-cols: 2.2rem minmax(9rem, 1.2fr) 6.6rem 7.4rem 1.1rem;
+    --map-areas: "num title read drills fold";
+  }
+  .course.asks {
+    --map-cols: 2.2rem minmax(9rem, 1.2fr) 6.6rem 7.4rem minmax(8.5rem, 1fr) 1.1rem;
+    --map-areas: "num title read drills know fold";
+  }
+  .mod-art {
+    display: none;
+  }
+  .mod-body {
+    padding-left: 3.4rem;
+  }
+}
+@media (max-width: 56rem) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .mod-body {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1552,21 +1914,27 @@ li.plain {
     border-top: 1px dashed var(--rule);
   }
 }
-@media (max-width: 56rem) {
-  .cols,
-  .mod {
+@media (max-width: 46rem) {
+  .plan-step {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.15rem;
   }
-  .hero-top {
+  .plan-step.is-now .plan-label {
+    margin-bottom: 0.2rem;
+  }
+  /* The ring beside the headline; the sentences under both, at the full width. */
+  .course-head {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .exam-day {
-    grid-column: 1 / -1;
-    justify-items: start;
-    text-align: left;
+  .course-text {
+    display: contents;
   }
-}
-@media (max-width: 46rem) {
+  .course-text > p,
+  .map-all {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin-top: 0;
+  }
   .strip {
     gap: 0.35rem;
   }
@@ -1581,20 +1949,51 @@ li.plain {
   .group-title {
     display: none;
   }
-  .task {
+  /* A module's row stacks: its name, then what is read and passed, then the questions bar. */
+  .map-heads {
+    display: none;
+  }
+  .map {
+    margin-top: 1.6rem;
+  }
+  .course .mod summary {
+    grid-template-columns: 2rem auto minmax(0, 1fr) 1.1rem;
+    grid-template-areas:
+      "num title title fold"
+      ". read drills fold"
+      ". know know fold";
+    column-gap: 0.9rem;
+    row-gap: 0.15rem;
+    align-items: baseline;
+  }
+  .mod-num {
+    font-size: 1.35rem;
+  }
+  .mod-chevron {
+    align-self: center;
+  }
+  .mod-know {
+    margin-top: 0.2rem;
+    grid-template-columns: minmax(3rem, 1fr) auto;
+  }
+  .mod-know .mod-word {
+    display: inline;
+  }
+  .mod-body {
+    padding-left: 0;
+  }
+  .task,
+  .lesson {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .when {
+  .when,
+  .know {
     grid-column: 2;
     justify-self: start;
     padding-left: 0;
   }
   .task.is-next .when {
     margin-top: 0.15rem;
-  }
-  .steps > li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.15rem;
   }
   .exam-num {
     font-size: 2rem;
@@ -1664,6 +2063,22 @@ li.plain {
   margin: 0.6rem 0 0;
   font-size: 0.93rem;
   color: var(--ink-2);
+}
+/* Where you stopped last time: an offer, in the accent, that one click takes up. */
+.resume-here {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.7rem;
+  margin: 1rem 0 0;
+  padding: 0.55rem 1rem;
+  border-left: 4px solid var(--accent);
+  border-radius: 0 var(--r-m) var(--r-m) 0;
+  background: var(--accent-tint);
+  font-size: 0.96rem;
+}
+.resume-here .linkish {
+  font-weight: 650;
 }
 
 /* ---------- Reader: the side menu and "On this page" ---------- */
@@ -1773,10 +2188,19 @@ li.plain {
 .toc a:hover {
   color: var(--ink);
 }
+/* The sections you have read keep a lighter stroke of the accent, so the edge fills down the
+   list as you go; the one you are in is the full stroke. */
+.toc .past a {
+  border-left-color: color-mix(in srgb, var(--accent) 55%, var(--rule));
+}
 .toc a[aria-current="true"] {
   color: var(--ink);
   border-left-color: var(--accent);
   font-weight: 650;
+}
+/* The sheet's own heading and Close button: only where the side menu is a sheet. */
+.sheet-head {
+  display: none;
 }
 
 /* ---------- Reader: the reading column ---------- */
@@ -1804,9 +2228,6 @@ li.plain {
 }
 .reading strong {
   font-weight: 720;
-}
-.reading :is(h2, h3, h4)[id] {
-  scroll-margin-top: calc(var(--bar) + 1.25rem);
 }
 .reading h2 {
   margin-top: 2.4em;
@@ -1958,8 +2379,10 @@ table {
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
   background:
-    linear-gradient(to right, var(--under, var(--paper)) 30%, transparent) left / 2.5rem 100% no-repeat local,
-    linear-gradient(to left, var(--under, var(--paper)) 30%, transparent) right / 2.5rem 100% no-repeat local,
+    /* The covers overhang by a pixel: a table a fraction of a pixel short must not show a sliver
+       of the shadows under them. */
+    linear-gradient(to right, var(--under, var(--paper)) 30%, transparent) -1px 0 / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--under, var(--paper)) 30%, transparent) calc(100% + 1px) 0 / 2.5rem 100% no-repeat local,
     linear-gradient(to right, var(--shadow), transparent) left / 0.9rem 100% no-repeat scroll,
     linear-gradient(to left, var(--shadow), transparent) right / 0.9rem 100% no-repeat scroll;
 }
@@ -2102,8 +2525,7 @@ blockquote p {
 }
 
 /* ---------- Reader: after the text ---------- */
-.actions,
-.lesson-end {
+.actions {
   --under: var(--surface);
   margin: 2.8rem 0 0;
   padding: 1.3rem clamp(1rem, 3vw, 1.5rem) 1.4rem;
@@ -2111,15 +2533,9 @@ blockquote p {
   border-radius: var(--r-l);
   background: var(--surface);
 }
-.actions h2,
-.lesson-end h2 {
+.actions h2 {
   margin: 0 0 0.5rem;
   font-size: 1.25rem;
-}
-.lesson-end h2 {
-  margin-top: 1.5rem;
-  padding-top: 1.2rem;
-  border-top: 1px solid var(--rule);
 }
 .actions > p:first-of-type {
   margin-top: 0;
@@ -2127,36 +2543,184 @@ blockquote p {
 .actions pre {
   margin-bottom: 0.4rem;
 }
-/* "I've read this lesson": the reader's own mark, as large as a button. */
+
+/* Under a drill's check: the questions the exam asks on the same task. */
+.reading .drill-practise {
+  max-width: none;
+  margin: 1.2rem 0 0;
+  padding: 0 clamp(1rem, 3vw, 1.5rem);
+  color: var(--ink-2);
+}
+
+/* A lesson ends in one path, each step under the mark it earns, joined by a line: tick the lesson
+   as read, practise its questions, go on. Not a panel: the page's own rule ends the text. */
+.lesson-end {
+  margin: 3.4rem 0 0;
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--ink);
+}
+/* Headings here are steps, not sections. (The questions block is practice's own: its style sheet
+   comes later and may restyle its heading.) */
+.lesson-end h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+}
+.lesson-end > h2 {
+  margin: 0 0 1.3rem;
+  font: 700 1rem/1.4 var(--sans);
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+.path {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reading .path-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.7rem minmax(0, 1fr);
+  align-items: start;
+  max-width: none;
+  margin: 0;
+  padding-bottom: 1.7rem;
+}
+.path-step:last-child {
+  padding-bottom: 0.4rem;
+}
+/* The line from each mark down to the next. */
+.path-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: calc(0.75rem - 1px);
+  top: 1.95rem;
+  bottom: 0.25rem;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--rule);
+}
+/* The line fills behind you: once the lesson is ticked as read, and once you know its questions. */
+.path-step::before {
+  transition: background-color 0.3s;
+}
+.path-read:has(input:checked)::before,
+.path-practise:has(> .mark.pass)::before {
+  background: var(--pass);
+}
+.path-step > .mark,
+.read-toggle > .mark {
+  grid-column: 1;
+  font-size: 1.5rem;
+  border-width: 2px;
+}
+.path-step > .mark:not(.round) {
+  border-radius: 5px;
+}
+.path-body {
+  grid-column: 2;
+  min-width: 0;
+}
+.path-body p {
+  max-width: 62ch;
+}
+/* "I've read this lesson": the reader's own mark, with a label as large as a button. */
 .read-toggle {
-  display: inline-flex;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.5rem 1.1rem 0.5rem 0.75rem;
+  cursor: pointer;
+}
+.path-read:has(.read-toggle[hidden]) {
+  display: none;
+}
+.read-words {
+  justify-self: start;
+  padding: 0.42rem 1.05rem;
   border: 1.5px solid var(--rule-strong);
   border-radius: 999px;
   font-weight: 700;
-  cursor: pointer;
   transition:
     border-color 0.15s,
     background-color 0.2s;
 }
-.read-toggle:hover {
+.read-toggle:hover .read-words,
+.read-toggle:hover .mark:not(.read) {
   border-color: var(--ink);
 }
-.read-toggle:has(input:checked) {
+.read-toggle:has(input:checked) .read-words {
   background: var(--sunk);
   border-color: var(--ink-2);
 }
-.read-toggle .mark {
-  font-size: 1.25rem;
-}
-.read-toggle:has(input:focus-visible) {
+.read-toggle:has(input:focus-visible) .read-words {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
-.lesson-end .muted {
-  margin: 0.6rem 0 0;
+.read-toggle:active .read-words {
+  translate: 0 1px;
+}
+.path-read .muted {
+  grid-column: 2;
+  margin: 0.5rem 0 0;
+}
+.path-label,
+.path-sub {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.path-title {
+  margin: 0.1rem 0 0;
+  font: 640 1.45rem/1.22 var(--display);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.path-title a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+  text-decoration-color: var(--rule-strong);
+}
+.path-title a:hover {
+  text-decoration-color: var(--ink);
+}
+/* A lesson with no questions to practise: going on is the loud thing, so it takes the highlighter. */
+.path:not(:has(.lesson-practice)) .path-title a {
+  text-decoration: none;
+  background: linear-gradient(transparent 62%, var(--hl-wash) 62% 88%, var(--hl-line) 88% 94%, transparent 94%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.path:not(:has(.lesson-practice)) .path-title a:hover {
+  background: linear-gradient(transparent 10%, var(--hl-wash) 10% 88%, var(--hl-line) 88% 94%, transparent 94%);
+}
+.path-title .id {
+  margin-right: 0.15em;
+  font-weight: 500;
+}
+.path-sub {
+  margin-top: 1.1rem;
+}
+.path-body .tasks {
+  margin-top: 0.2rem;
+  padding: 0;
+}
+.reading .path-body .task {
+  max-width: 34rem;
+  margin: 0;
+}
+.path-also {
+  margin: 1rem 0 0;
+}
+.path-back {
+  margin: 1.2rem 0 0;
+  padding: 0.9rem 0 0 2.7rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.93rem;
+  color: var(--ink-2);
 }
 .record-line {
   display: flex;
@@ -2312,15 +2876,103 @@ html:not(.extras) .extra-toc {
 
 /* ---------- Reader on wide and narrow screens ---------- */
 @media (max-width: 63.99rem) {
-  /* The module list folds above the page. */
-  .module-nav {
+  /* Without scripts the module list folds above the page. */
+  html:not(.js) .module-nav {
     padding: 0.65rem 0.95rem;
     border: 1px solid var(--rule);
     border-radius: var(--r-m);
     background: var(--surface);
   }
-  .related {
+  html:not(.js) .related {
     display: none;
+  }
+  /* With them the text starts under its title, and the side menu is the Contents sheet: this
+     page's sections first, then its module. It rises from the bottom edge, where the thumb is. */
+  .js .rail {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    gap: 1.4rem;
+    max-height: min(82dvh, 44rem);
+    margin: 0;
+    padding: 0 var(--gutter) calc(1.4rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--rule-strong);
+    border-radius: var(--r-l) var(--r-l) 0 0;
+    background: var(--surface);
+    box-shadow: 0 -1.2rem 3rem -1rem rgb(0 0 0 / 0.45);
+    font-size: 1rem;
+    visibility: hidden;
+    translate: 0 100%;
+    transition:
+      translate 0.26s var(--ease),
+      visibility 0s 0.26s;
+  }
+  .js.sheet-open .rail {
+    visibility: visible;
+    translate: 0 0;
+    transition: translate 0.26s var(--ease);
+  }
+  /* The page's own layer is under the header and the phone's bar: the open sheet lifts it over both. */
+  .sheet-open main {
+    position: relative;
+    z-index: 50;
+  }
+  .js .sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 0.7rem var(--gutter) 0.6rem;
+    border-bottom: 1px solid var(--rule);
+    background: var(--surface);
+    font-weight: 700;
+  }
+  .js .rail .toc {
+    display: block;
+    font-size: 1rem;
+  }
+  .js .rail .toc a {
+    padding-block: 0.45rem;
+  }
+  .js .rail :is(.task, .lesson) {
+    padding-block: 0.4rem;
+  }
+  .js .module-nav summary {
+    cursor: default;
+    pointer-events: none;
+  }
+  .js .module-nav summary::after {
+    display: none;
+  }
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    background: color-mix(in srgb, var(--sunk) 70%, transparent);
+    animation: fade-in 0.2s both;
+  }
+  .sheet-open body {
+    overflow: hidden;
+  }
+}
+/* Wide enough for it, the sheet is a panel down the left edge. */
+@media (min-width: 46rem) and (max-width: 63.99rem) {
+  .js .rail {
+    inset: 0 auto 0 0;
+    width: min(23rem, 86vw);
+    max-height: none;
+    border-top: 0;
+    border-right: 1px solid var(--rule-strong);
+    border-radius: 0;
+    box-shadow: 1.2rem 0 3rem -1rem rgb(0 0 0 / 0.45);
+    translate: -100% 0;
   }
 }
 @media (min-width: 64rem) {
@@ -2966,6 +3618,7 @@ button[aria-busy="true"]::before {
   background: transparent;
   font-size: 1.1rem;
   outline: 0;
+  text-overflow: ellipsis;
 }
 .finder-bar:has(input:focus-visible) {
   box-shadow: inset 0 -2px 0 var(--focus);
@@ -3059,6 +3712,10 @@ button[aria-busy="true"]::before {
   color: var(--accent);
   font-weight: 700;
 }
+/* A practice session: the count it would draw from sits where a page says what it is. */
+#sessions .f-path {
+  font-variant-numeric: tabular-nums;
+}
 .finder-empty {
   margin: 0;
   padding: 1.4rem 1.1rem;
@@ -3079,12 +3736,18 @@ button[aria-busy="true"]::before {
 .finder-tip {
   margin-left: auto;
 }
+/* On a phone Find takes the screen from the top: the field stays put above the keyboard, and
+   each row is tall enough for a thumb. */
 @media (max-width: 46rem) {
   .finder {
-    margin-top: 0.75rem;
-    max-height: calc(100dvh - 1.5rem);
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
   }
-  .f-path,
   .finder-tip {
     display: none;
   }
@@ -3092,6 +3755,13 @@ button[aria-busy="true"]::before {
   .results [role="option"]:hover {
     grid-template-columns: auto minmax(0, 1fr);
     padding-block: 0.6rem;
+  }
+  .results li:not(.cmd) .f-path {
+    grid-column: 2;
+    max-width: none;
+  }
+  .results .setting .f-path {
+    grid-column: 1 / -1;
   }
 }
 @media (hover: none) {
@@ -3135,28 +3805,94 @@ button[aria-busy="true"]::before {
   margin: 0 0 1rem;
   font-size: 1.25rem;
 }
-/* Read, do, check: the order every module follows, so the steps are numbered. */
-.welcome-steps {
+/* The three parts of a module, each under the mark it earns in the app: a round mark for a lesson
+   read, a filling bar for the questions you know, a square for a drill passed. */
+.parts {
   list-style: none;
-  counter-reset: step;
-  padding: 0;
   margin: 0;
+  padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: 1.2rem 2.2rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.6rem clamp(1.4rem, 3vw, 2.4rem);
 }
-.welcome-steps li {
-  counter-increment: step;
+.parts.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.part {
   position: relative;
-  padding-left: 2.4rem;
+  padding-top: 0.9rem;
+  border-top: 2px solid var(--ink);
 }
-.welcome-steps li::before {
-  content: counter(step);
+/* An arrow from each part to the next: they are done in this order. */
+.part:not(:last-child)::after {
+  content: "";
   position: absolute;
-  left: 0;
-  top: 0.05rem;
-  font: 640 2.2rem/1 var(--display);
-  color: var(--accent);
+  top: -0.42rem;
+  right: -0.2rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: solid var(--ink);
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+}
+.part-mark {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 1.6rem;
+  font-size: 1.35rem;
+}
+.part-mark .meter {
+  width: 5.5rem;
+  margin: 0;
+  font-size: 1rem;
+}
+.part h3 {
+  margin: 0.5rem 0 0.3rem;
+  font-size: 1.3rem;
+}
+.part p {
+  margin: 0;
+  color: var(--ink-2);
+}
+.parts-how {
+  max-width: 62ch;
+  margin: 1.5rem 0 0;
+}
+.welcome-exam {
+  margin: 0.9rem 0 0;
+  color: var(--ink-2);
+}
+@media (max-width: 46rem) {
+  .parts,
+  .parts.two {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .part {
+    display: grid;
+    grid-template-columns: 6.2rem minmax(0, 1fr);
+    column-gap: 1rem;
+    padding: 0.9rem 0 1.1rem;
+    border-top: 1px solid var(--rule);
+  }
+  .part:first-child {
+    border-top: 2px solid var(--ink);
+  }
+  .part:not(:last-child)::after {
+    display: none;
+  }
+  .part-mark {
+    grid-row: 1 / span 2;
+    align-self: start;
+    margin-top: 0.3rem;
+  }
+  .part-mark .meter {
+    width: 4.6rem;
+  }
+  .part h3 {
+    margin-top: 0;
+  }
 }
 .welcome-more {
   margin-top: 0.9rem;
@@ -3174,6 +3910,10 @@ button[aria-busy="true"]::before {
   }
   .site {
     view-transition-name: site-header;
+  }
+  /* The phone's bar stays where it is while the page under it changes. */
+  .dock {
+    view-transition-name: dock;
   }
   main {
     view-transition-name: page;
@@ -3248,28 +3988,16 @@ button[aria-busy="true"]::before {
     :root {
       interpolate-size: allow-keywords;
     }
-    .reading details::details-content {
+    /* A fold opens and closes at its own height: hints and solutions in a lesson, a module on
+       the course map. */
+    :is(.reading, .mod) details::details-content {
       block-size: 0;
       overflow: clip;
       transition:
         block-size 0.25s ease,
         content-visibility 0.25s allow-discrete;
     }
-    .reading details[open]::details-content {
-      block-size: auto;
-    }
-    /* The module list folds the same way above the page on narrow screens, once the page is
-       ready: study.js folds it on load, and that shouldn't animate. */
-    .module-nav::details-content {
-      block-size: 0;
-      overflow: clip;
-    }
-    html.ready .module-nav::details-content {
-      transition:
-        block-size 0.25s ease,
-        content-visibility 0.25s allow-discrete;
-    }
-    .module-nav[open]::details-content {
+    :is(.reading, .mod) details[open]::details-content {
       block-size: auto;
     }
   }
@@ -3302,6 +4030,11 @@ button[aria-busy="true"]::before {
   .site-foot,
   .skip,
   .rail,
+  .dock,
+  .sheet-backdrop,
+  .resume-here,
+  .map-all,
+  .mod-chevron,
   .pager,
   .finder,
   .keys,

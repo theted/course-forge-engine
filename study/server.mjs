@@ -12,7 +12,7 @@ import { addReviews, readReviews, reviewsFile } from "../lib/reviews.mjs";
 import { validEvent } from "./public/practice.mjs";
 import { bankData, bankSummary, lessonPractice, mockPage, practicePage, practiceSummary } from "./practice-views.mjs";
 import { mergeRecords, progressFile, progressSnapshot, readProgress } from "../lib/progress.mjs";
-import { layout, indexCourse, reader, dashboard, welcome, notFound, statusPlate, ministrip, recordLine, taskStates, targetMinutes, taskOf } from "./views.mjs";
+import { layout, indexCourse, reader, dashboard, welcome, notFound, practiceIndex, statusPlate, ministrip, recordLine, taskStates, targetMinutes, taskOf } from "./views.mjs";
 import { createRunner } from "./runner.mjs";
 
 const token = () => randomBytes(32).toString("hex");
@@ -101,6 +101,8 @@ export const startStudy = async ({
     console.warn(`${bank.problems.length} question file problem(s): those questions are left out. Run bin/course audit.`);
   const { forms, problems: formProblems } = assembleForms(config, bank);
   course.practice = bank.questions.size > 0;
+  // Where the practice questions are, so any page can link to a session of them (Find, the course map).
+  course.asked = practiceIndex(course, bank.questions.values());
   const reviewLog = readOnly ? null : (reviews ?? reviewsFile(config));
   const answers = async () => (reviewLog ? (await readReviews(reviewLog)).events : []);
   const save = readOnly ? null : "/reviews";
