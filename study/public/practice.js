@@ -775,13 +775,14 @@ const start = (bank) => {
         ask.scope ? { text: "Another round", tail: ` of ${scopeName(ask.scope)}`, ask: { scope: ask.scope, count: ask.count } } : null,
         more ? { text: more.id === "due" ? `Review ${Math.min(more.figure, size())} more` : `Try ${Math.min(more.figure, size())} new ${more.figure === 1 ? "one" : "ones"}`, tail: more.id === "due" ? ` that ${more.figure === 1 ? "is" : "are"} due` : "", ask: more.ask } : null,
       ].filter(Boolean).slice(0, 2);
-      const tail = (text) => (text ? el("span", { class: "tail", text }) : null);
+      // One child, so the button's own gap (meant for an icon) does not part the words.
+      const words = (text, rest) => el("span", {}, text, rest ? el("span", { class: "tail", text: rest }) : null);
       const buttons = steps.map((step, n) => {
-        const button = el("button", { type: "button", class: n ? "secondary" : null, "data-main": !n, "data-rerun": step.rerun }, step.text, tail(step.tail));
+        const button = el("button", { type: "button", class: n ? "secondary" : null, "data-main": !n, "data-rerun": step.rerun }, words(step.text, step.tail));
         button.addEventListener("click", () => begin(step.ask));
         return button;
       });
-      const back = el("button", { type: "button", class: steps.length ? "quiet" : null, "data-main": !steps.length, "data-leave": true }, "Back", tail(" to the overview"));
+      const back = el("button", { type: "button", class: steps.length ? "quiet" : null, "data-main": !steps.length, "data-leave": true }, words("Back", " to the overview"));
       back.addEventListener("click", leave);
       const title = results.length < items.length ? "Session ended early" : ask.label ? `Done: ${ask.label}` : "Session done";
       delete sheet.dataset.landed;
