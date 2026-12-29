@@ -129,6 +129,17 @@ test('an attempt with no answers that ran out is dropped, not scored 0%', { skip
   assert.match(await page.textContent('[data-mock-resume]'), /nothing was answered, so it wasn't scored/);
   assert.equal(await page.isVisible('[data-mock-start]'), true);
   assert.deepEqual([await kept(page), await kept(page, 'cf.demo.mocks')], [null, null]);
+  // The same when the clock runs out in front of you, after you went on with an attempt.
+  await page.click('[data-mock-start]');
+  await page.waitForSelector('[data-live] .option');
+  await page.evaluate(key => {
+    const attempt = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({ ...attempt, deadline: Date.now() + 2500 }));
+  }, ATTEMPT);
+  await page.reload();
+  await page.click('[data-mock-resume-go]');
+  await page.waitForFunction(() => /nothing was answered/.test(document.querySelector('[data-mock-resume]').textContent));
+  assert.deepEqual([await page.isVisible('[data-mock-start]'), await page.isVisible('[data-mock-run]')], [true, false]);
 });
 
 test('an attempt on questions that have changed since is dropped, and the page says so', { skip }, async t => {

@@ -926,6 +926,7 @@ const start = (bank) => {
     const nextButton = $("[data-mock-next]", root);
     const submit = $("[data-mock-submit]", root);
     const intro = $("[data-mock-intro]", root);
+    const startRow = $("[data-mock-start]", root).closest(".run-row");
     const rise = dock(sheet, [$(".mock-bar", root)]);
     // {deadline, at, answers, flags, strikes, seen, seed, t0}: all of it is kept, so a reload loses
     // nothing. `seen` has the questions that were opened.
@@ -1046,7 +1047,7 @@ const start = (bank) => {
       busy = held = false;
       $("[data-mock-run]", root).hidden = true;
       root.classList.remove("running");
-      intro.hidden = false;
+      intro.hidden = startRow.hidden = false;
       const box = $("[data-mock-resume]", root);
       box.hidden = false;
       put(box, el("p", { role: "status", text: why }));
@@ -1196,7 +1197,6 @@ const start = (bank) => {
       });
     }
     const fresh = () => go({ deadline: Date.now() + total, at: 0, answers: {}, flags: new Set(), seen: new Set(), strikes: new Map(), seed: crypto.randomUUID().slice(0, 8), t0: Date.now() });
-    const startRow = $("[data-mock-start]", root).closest(".run-row");
     const saved = keptAttempt(id);
     const scored = location.hash === "#report" && !storage.get(keys.attempt(id), null) ? keptReport(id) : null;
     if (scored) reread(scored);
