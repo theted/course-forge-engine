@@ -1,7 +1,7 @@
 // Question practice in the browser: what to practise next, spaced review sessions, timed mock exams,
 // readiness you can press, and export/import of answers. The page carries the bank as JSON (#bank);
 // answers are kept in localStorage, and on the local app also sent to this machine's answer log.
-import { activity, bookmark, inScope, isCorrect, mergeEvents, newEvent, practiceHref, practiceSet, readiness, readPracticeQuery, reopen, reviewPool, reviewState, scoreForm, seeded, shuffle, tally, tallyBy } from "/assets/practice.mjs";
+import { activity, bookmark, inScope, isCorrect, mergeEvents, newEvent, practiceHref, practiceSet, readiness, readPracticeQuery, reopen, reviewPool, reviewState, scoreForm, seeded, sessionSize, shuffle, tally, tallyBy } from "/assets/practice.mjs";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -9,7 +9,6 @@ const MINUTE = 60_000;
 const DAY = 86_400_000;
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"];
 const LETTERS = "ABCDEFGH";
-const SIZES = [5, 10, 20];
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const list = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
@@ -155,10 +154,7 @@ const start = (bank) => {
   };
   const states = () => reviewState(events, questions);
   // How many questions a session takes: the learner's last choice, kept in this browser.
-  const size = () => {
-    const kept = storage.get(keys.prefs, {}).count;
-    return SIZES.includes(kept) ? kept : 10;
-  };
+  const size = () => sessionSize(storage.get(keys.prefs, {}).count);
   const taskText = (id) => (bank.tasks?.[id] ?? "").replace(/\.$/, "");
   const passRaw = bank.exam?.passing?.raw ?? null;
 

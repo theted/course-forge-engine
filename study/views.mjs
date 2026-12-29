@@ -322,6 +322,8 @@ const KEYS = [
   ["p", "The one before"],
   ["m", "Show or hide the side menu"],
   ["A–E", "Choose an answer (1–5 also work)"],
+  ["G", "Check it as a guess: right or not, it comes back tomorrow"],
+  ["Shift+A", "Rule an answer out, or bring it back (any letter)"],
   ["Enter", "Check the answer, then go on"],
   ["F", "Flag a mock exam question"],
   ["?", "Show this list"],

@@ -125,6 +125,10 @@ export const practiceHref = ({ scope = '', kind = 'mixed', count = null, go = fa
   return `/practice${query ? `?${query}` : ''}`;
 };
 
+/** How many questions a session can take, and the learner's last choice (what the browser kept), or 10. */
+export const SESSION_SIZES = [5, 10, 20];
+export const sessionSize = (kept) => (SESSION_SIZES.includes(kept) ? kept : 10);
+
 /** The other way round. Unknown values are dropped, so an old link still opens the page. */
 export const readPracticeQuery = (search) => {
   const params = new URLSearchParams(search);

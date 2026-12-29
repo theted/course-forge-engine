@@ -1,4 +1,4 @@
-import { activity, mergeEvents, practiceHref, reviewPool, reviewState, tally, tallyBy } from "/assets/practice.mjs";
+import { activity, mergeEvents, practiceHref, reviewPool, reviewState, sessionSize, tally, tallyBy } from "/assets/practice.mjs";
 import { scoreRecord, tokens } from "/assets/search.mjs";
 
 const byId = (id) => document.getElementById(id);
@@ -209,7 +209,7 @@ const comesRound = (ts, now = Date.now()) => {
 // Today's plan (home): the server wrote the steps; here they learn what only this browser knows,
 // which lessons are read and which reviews have come round, and the first open step becomes the
 // loud one. `.ready` shows the list (the style sheet holds it back so no step changes in view).
-const REVIEW_SET = 20;
+const REVIEW_DAY = 20;
 const todayPlan = () => {
   const date = document.querySelector("[data-today-date]");
   if (date) date.textContent = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
@@ -252,17 +252,18 @@ const todayPlan = () => {
     });
   };
 
-  const reviewStep = (li, { events, states, pool }) => {
+  const reviewStep = (li, { bank, events, states, pool }) => {
     const t = tally(pool, states);
     const answered = activity(events).days.at(-1).count;
     const { mark } = parts(li);
-    const due = Math.min(t.due, REVIEW_SET);
+    // A session is as long as you chose on the practice page; a day's worth is twenty answers.
+    const due = Math.min(t.due, sessionSize(parsed(`cf.${bank.slug}.practice`, {})?.count));
     const next = Math.min(...pool.map((q) => states.get(q.id)).filter((st) => st.seen).map((st) => st.due));
     const done = (title, note) => {
       mark.className = "mark pass";
       write(li, { title, note, state: "done" });
     };
-    if (due && answered < REVIEW_SET)
+    if (due && answered < REVIEW_DAY)
       return write(li, {
         title: `Review ${plural(due, "question")}`,
         href: practiceHref({ kind: "due", count: due, go: true }),

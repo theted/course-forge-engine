@@ -264,8 +264,14 @@ The rules the pages follow:
   a partial pass is half filled, up next is an outlined box with a dot, a miss is a cross.
 - **What is measured is drawn against its mark**: the course line on the home page, the pass
   notch on every readiness bar and on a mock exam's score.
-- **One loud thing a screen**: the next task on the home page, the question in a practice session,
-  the clock in a mock exam.
+- **One loud thing a screen**: the first open step of today's plan on the home page, the question in
+  a practice session, the clock in a mock exam.
+- **The next press is always in the same place.** A practice question is a sheet docked under the
+  header: its bottom bar holds Check, then the verdict and Next, and the page doesn't move when the
+  explanations open. On a phone, the course, practice, Find and the page's contents sit in a bar at
+  the bottom edge (`--dock` is its height), which steps aside for a session or a mock exam.
+- **Nothing is lost.** A reload picks up a session or a mock exam where it was, and a lesson offers the
+  section you stopped at. An offer never moves the page by itself.
 - **Motion answers the learner** (a check passing, a section opening) and stops under
   `prefers-reduced-motion`.
 

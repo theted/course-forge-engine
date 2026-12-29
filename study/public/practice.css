@@ -60,7 +60,12 @@
 }
 .upnext-head .seg-row,
 .where-head .seg-row {
+  flex: none;
   margin-top: 0;
+}
+.where-head .seg span {
+  padding-inline: 0.8rem;
+  white-space: nowrap;
 }
 .upnext-head .seg span {
   min-width: 2.4rem;
