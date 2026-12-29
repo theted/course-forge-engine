@@ -53,6 +53,8 @@ const logged = async (page, file, count = 1) => {
   }
   throw new Error(`fewer than ${count} answers were saved`);
 };
+/** True on a phone when nothing is wider than its screen (a wider page would be shown zoomed out). */
+const fitsScreen = page => page.evaluate(() => innerWidth === screen.width && document.documentElement.scrollWidth <= screen.width);
 /** True when the element is wholly inside the window. */
 const inWindow = (page, selector) => page.$eval(selector, node => {
   const box = node.getBoundingClientRect();
@@ -137,7 +139,7 @@ test('the verdict and Next are in view the moment an answer is checked, and the 
     assert.equal(await inWindow(page, '.verdict'), true);
     assert.equal(await inWindow(page, '.q-actions [data-main]'), true);
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Next questionEnter');
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing to scroll sideways');
+    assert.equal(await fitsScreen(page), true, 'nothing to scroll sideways');
     await page.keyboard.press('Enter');
     await page.waitForSelector('[data-live] .option');
   }

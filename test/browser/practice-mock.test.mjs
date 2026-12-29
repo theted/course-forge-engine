@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test, { after } from 'node:test';
+import { git } from '../helpers.mjs';
 import { closeBrowser, openPage, PHONE, skip } from './helpers.mjs';
 
 after(closeBrowser);
@@ -138,9 +139,10 @@ test('a mock report leads on: the misses as a session now, the weakest tasks lin
 
 test('on a phone the mock keeps Next under the thumb and nothing scrolls sideways', { skip }, async t => {
   const { page } = await begin(t, PHONE);
+  // A page wider than the phone's screen would be shown zoomed out, so the window's width tells.
   const fits = () => page.evaluate(() => {
     const box = document.querySelector('[data-mock-next]').getBoundingClientRect();
-    return [box.top >= innerHeight / 2 && box.bottom <= innerHeight, document.documentElement.scrollWidth <= innerWidth];
+    return [box.top >= innerHeight / 2 && box.bottom <= innerHeight, innerWidth === screen.width && document.documentElement.scrollWidth <= screen.width];
   });
   assert.deepEqual(await fits(), [true, true]);
   await page.tap('[data-live] .option-pick');
@@ -150,4 +152,23 @@ test('on a phone the mock keeps Next under the thumb and nothing scrolls sideway
   // Ruling out has a control of its own, since a phone has no Shift key.
   await page.tap('[data-live] .strike');
   assert.equal(await page.$$eval('[data-live] .option.struck', rows => rows.length), 1);
+});
+
+test('a source that is one long address does not widen the report on a phone', { skip }, async t => {
+  const address = `https://example.test/${'a'.repeat(140)}.pdf`;
+  const mocks = ['d1/m1-integer', 'd1/m1-min-length', 'd1/m1-overlap', 'd1/m1-required', 'd2/m2-exit-status', 'd2/m2-redirect', 'd2/m2-set-e'];
+  const { page } = await begin(t, {
+    ...PHONE,
+    edit: async ({ root, read, write }) => {
+      for (const name of mocks) await write(`questions/${name}.yaml`, (await read(`questions/${name}.yaml`)).replace(/^( {2}- url: ).*$/m, `$1${address}`));
+      // The app serves the questions Git tracks, as they are in its index.
+      git(root, 'add', '-A');
+    },
+  });
+  await page.tap('[data-mock-submit]');
+  await page.tap('[data-mock-submit]');
+  await page.waitForSelector('.report-head');
+  await page.tap('.missed-q > summary');
+  assert.match(await page.textContent('.missed-q[open] .source'), /example\.test\/a{140}\.pdf/);
+  assert.equal(await page.evaluate(() => innerWidth === screen.width && document.documentElement.scrollWidth <= screen.width), true);
 });

@@ -1086,8 +1086,10 @@ main:has(.mock.running) {
   background: currentColor;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
+/* A source is often one long address: it breaks where it must, and never widens the page. */
 .source {
   color: var(--ink-2);
+  overflow-wrap: anywhere;
 }
 .explain q {
   display: block;
@@ -1565,6 +1567,7 @@ main:has(.mock.running) {
    the marks went. */
 .mock-report {
   max-width: var(--measure);
+  overflow-wrap: anywhere;
 }
 .mock-report:focus {
   outline: none;
