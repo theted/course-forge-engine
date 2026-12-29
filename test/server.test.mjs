@@ -387,10 +387,12 @@ test('the practice page carries the rendered bank, the answers on this machine, 
   const page = await (await get('/practice')).text();
   assert.match(page, /<h1>Practice questions<\/h1>/);
   assert.match(page, /<script type="module" src="\/assets\/practice\.js"><\/script>/);
-  assert.match(page, /<option value="domain:d1">Tool design \(60% of the exam\)<\/option>/);
   assert.match(page, /<a href="\/mock\/mock-b">Mock exam B<\/a>/);
   const bank = bankOf(page);
   assert.equal(bank.slug, 'demo');
+  // The browser draws the exam's domains from these, so their names and weights are pinned here and
+  // not in the page's markup.
+  assert.deepEqual(bank.domains[0], { id: 'd1', name: 'Tool design', weight: 60 });
   assert.equal(bank.save, '/reviews');
   assert.deepEqual(bank.events.map(e => e.eid), ['e-00000001']);
   assert.equal(bank.questions.length, 16);
@@ -489,7 +491,7 @@ test('a hands-on exam without weights or a pass mark can still have practice que
   const app = await startStudy({ root, port: 0, file: '/dev/null', reviews: '/dev/null' });
   t.after(() => app.close());
   const page = await (await fetch(`${app.origin}/practice`, { headers: { cookie: WELCOME } })).text();
-  assert.match(page, /<option value="domain:d1">Tool design<\/option>/);
+  assert.deepEqual(bankOf(page).domains[0], { id: 'd1', name: 'Tool design', weight: null });
   assert.doesNotMatch(page, /null%|undefined|NaN|pass mark/);
   assert.equal(bankOf(page).pace, null);
   assert.equal(bankOf(page).exam.questions, null);
