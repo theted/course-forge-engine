@@ -926,6 +926,10 @@ button[aria-busy="true"] {
 .site-foot .foot-links {
   padding-top: 0.5rem;
 }
+/* The header's pages, for a phone, whose header has no room for them. */
+.foot-pages {
+  display: none;
+}
 
 /* ---------- A page that isn't there ---------- */
 .lost {
@@ -1000,30 +1004,12 @@ button[aria-busy="true"] {
   .site {
     position: static;
   }
-  .bar {
-    flex-wrap: wrap;
-    padding-top: 0.5rem;
-  }
+  /* Course and Practice are under the thumb, in the bottom bar; the other pages are in the footer. */
   .primary {
-    order: 9;
-    flex: 0 0 calc(100% + 2 * var(--gutter));
-    margin: 0.4rem calc(-1 * var(--gutter)) 0;
-    padding: 0 2rem 0 calc(var(--gutter) - 0.6rem);
-    height: 2.5rem;
-    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
-    border-top: 1px solid var(--rule);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  /* Course and Practice are under the thumb, in the bottom bar: the top row keeps the rest. */
-  .primary a:is([href="/"], [href="/practice"]) {
     display: none;
   }
-  .primary:not(:has(a:not([href="/"], [href="/practice"]))) {
-    display: none;
-  }
-  .bar:not(:has(.primary a:not([href="/"], [href="/practice"]))) {
-    padding-bottom: 0.5rem;
+  .foot-pages {
+    display: contents;
   }
   .tools {
     margin-left: auto;

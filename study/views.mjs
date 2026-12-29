@@ -336,11 +336,9 @@ export const layout = (
 ) => {
   const onPractice = page === "practice" || page.startsWith("mock/");
   const nav = (href, label, current) => `<a href="${escape(href)}"${current ? ' aria-current="page"' : ""}>${escape(label)}</a>`;
-  const links = course
-    ? nav("/", "Course", home && title !== "Start here") +
-      (course.practice ? nav("/practice", "Practice", onPractice) : "") +
-      course.navLinks.map(({ path, label, section }) => nav(read(path) + (section ? "#" + encodeURIComponent(section) : ""), label, path === page)).join("")
-    : "";
+  // The course's own pages in the header (course.yaml). A phone has them in the footer instead.
+  const pages = course ? course.navLinks.map(({ path, label, section }) => nav(read(path) + (section ? "#" + encodeURIComponent(section) : ""), label, path === page)).join("") : "";
+  const links = course ? nav("/", "Course", home && title !== "Start here") + (course.practice ? nav("/practice", "Practice", onPractice) : "") + pages : "";
   const code = course?.exam.code ?? "Course";
   // On a phone the places you go most sit under the thumb: the course, practice, Find, and this
   // page's contents. The bar steps aside while you read down a page (study.js).
@@ -364,7 +362,7 @@ export const layout = (
 <a class="skip" href="#content">Skip to content</a>
 <header class="site"><div class="bar"><a class="brand" href="/"><span class="brand-code">${escape(code)}</span> <span class="brand-name">study guide</span></a>${chrome}</div></header>
 ${course ? viewPanel(course, extras) : ""}<main id="content">${body}</main>
-<footer class="site-foot"><p>Study companion for independent ${escape(course?.exam.name ?? code)} practice.${source ? ` Drill progress from <strong>${escape(source)}</strong>; lesson read marks stay in this browser.` : ""}</p>${course ? `<p class="foot-links"><a href="/start">Start here</a><button type="button" class="linkish" data-keys hidden>Keyboard shortcuts <kbd>?</kbd></button></p>` : ""}</footer>
+<footer class="site-foot"><p>Study companion for independent ${escape(course?.exam.name ?? code)} practice.${source ? ` Drill progress from <strong>${escape(source)}</strong>; lesson read marks stay in this browser.` : ""}</p>${course ? `<p class="foot-links"><a href="/start">Start here</a>${pages ? `<span class="foot-pages">${pages}</span>` : ""}<button type="button" class="linkish" data-keys hidden>Keyboard shortcuts <kbd>?</kbd></button></p>` : ""}</footer>
 ${dock}${course ? finder(course, view) + keysDialog : ""}</body></html>`;
 };
 
@@ -678,7 +676,7 @@ const moduleRow = (course, view, m) => {
       ? `${passed} of ${m.core.length} <span class="mod-word">passed</span>`
       : plural(m.core.length, "drill");
   const know = course.asked?.total
-    ? `<span class="mod-fact mod-know"${asked ? ` data-know-module="${escape(m.id)}"` : ""}><span class="vh">Questions: </span>${asked ? `<span class="know-text">${plural(asked, "question")}</span>` : '<span class="mod-none">None</span>'}</span>`
+    ? `<span class="mod-fact mod-know"${asked ? ` data-know-module="${escape(m.id)}"` : ""}><span class="vh">Questions: </span>${asked ? `<span class="know-text">${plural(asked, "question")}</span>` : '<span class="mod-none">No questions</span>'}</span>`
     : "";
   const head = `<summary><span class="mod-num" aria-hidden="true">${complete ? CHECK : escape(m.id)}</span>
       <h3><span class="vh">Module ${escape(m.id)}: </span>${escape(m.title)}${complete ? '<span class="vh">, module complete</span>' : ""}${current ? ' <span class="mod-here">You are here<span class="vh">: your next task is in this module</span></span>' : ""}</h3>
