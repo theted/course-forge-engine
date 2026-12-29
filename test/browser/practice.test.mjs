@@ -81,7 +81,8 @@ test('the overview offers what one press can start, each with its real count', {
   assert.equal(await page.textContent('.choice-main .choice-title'), '2 due for review');
   assert.equal(await page.textContent('[data-choices] [data-main]'), 'Review all 2');
   assert.deepEqual(await page.$$eval('.choice-list .choice', rows => rows.map(r => `${r.querySelector('.choice-n').textContent} ${r.querySelector('.choice-name').textContent}`)),
-    ['1 missed, to win back', '6 new to you', '2.1 is your weakest task statement']);
+    ['1 missed, to win back', '6 new to you'], 'two answers are too few to name a weakest task');
+  assert.equal(await page.textContent('[data-where-sum]'), 'You have seen 3 of 9 questions and know 2. You have not taken a mock exam yet; the pass mark is 72%.');
   assert.equal(await page.$('[data-practice] select'), null, 'nothing to fill in before a session');
   // Each part of the exam is a row to press, with its weight and its task statements a fold away.
   assert.match(await page.textContent('[data-scope="domain:d1"]'), /Tool design\s*60% of the exam/);
@@ -94,6 +95,13 @@ test('the overview offers what one press can start, each with its real count', {
   await page.click('[data-scope="domain:d2"] .where-go');
   await page.waitForSelector('[data-live] .option');
   assert.deepEqual(await place(page).then(p => [p.pos, p.question]), ['Question 1 of 1', 'd2-exit-two']);
+});
+
+test('the weakest task statement is named once three of its questions are answered', { skip }, async t => {
+  const events = [answered('d2-arg-count', 0.03), answered('d2-exit-two', 0.02, false), answered('d2-usage-stderr', 0.01)];
+  const { page } = await openPage(t, '/practice', { events });
+  const last = page.locator('.choice-list .choice').last();
+  assert.match(await last.textContent(), /2\.1.*is your weakest task statement.*you know 2 of 3/);
 });
 
 test('an empty record is invited to start, and a finished one is told when the next review is', { skip }, async t => {
@@ -239,7 +247,7 @@ test('the end of a session shows what was missed, and practising it again does n
   assert.equal(await page.isHidden('[data-card]'), true);
 });
 
-test('a reload offers the session again: the same questions, place and order of options', { skip }, async t => {
+test('a reload goes on with the session: the same questions, place and order of options', { skip }, async t => {
   const { page } = await openPage(t, '/practice', STILL);
   await page.click('[data-count] label:has(input[value="5"])');
   await page.click('[data-choices] [data-main]');
@@ -249,7 +257,12 @@ test('a reload offers the session again: the same questions, place and order of 
   await page.waitForSelector('[data-live] .option');
   const before = await place(page);
   assert.equal(before.pos, 'Question 2 of 5');
+  // A reload goes on with it; coming from another page, the overview offers it.
   await page.reload();
+  await page.waitForSelector('[data-live] .option');
+  assert.deepEqual(await place(page), before);
+  await page.goto(new URL('/', page.url()).href);
+  await page.goto(new URL('/practice', page.url()).href);
   assert.equal(await page.textContent('.choice-main .choice-title'), 'Question 2 of 5 is waiting');
   assert.match(await page.textContent('.choice-lede'), /A session, started a moment ago: 1 of 1 right so far\./);
   // The dashboard knows about it too.
@@ -259,10 +272,60 @@ test('a reload offers the session again: the same questions, place and order of 
   assert.deepEqual(await place(page), before);
   assert.doesNotMatch(page.url(), /#resume/);
   // Letting it go is one press, and then the overview offers what it would have.
-  await page.reload();
+  await page.goto(new URL('/', page.url()).href);
+  await page.goto(new URL('/practice', page.url()).href);
   await page.click('[data-discard]');
   assert.equal(await page.textContent('.choice-main .choice-title'), '8 new to you');
   assert.equal(await page.evaluate(() => localStorage.getItem('cf.demo.session')), null);
+});
+
+test('a double-click on Check answer leaves the explanation up', { skip }, async t => {
+  const { page } = await openPage(t, '/practice?count=5&go=1', STILL);
+  await page.waitForSelector('[data-live] .option');
+  await choose(page);
+  await page.dblclick('[data-check]');
+  await page.waitForTimeout(100);
+  assert.equal(await page.isVisible('.q-actions.answered .verdict'), true);
+  assert.match(await page.textContent('.session-pos'), /Question 1 of 5/);
+});
+
+test('answers given in two tabs are all kept', { skip }, async t => {
+  const { page } = await openPage(t, '/practice', STILL);
+  const second = await page.context().newPage();
+  await second.goto(page.url());
+  for (const tab of [page, second]) {
+    await tab.click('[data-choices] [data-main]');
+    await tab.waitForSelector('[data-live] .option');
+    await answer(tab);
+  }
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('cf.demo.reviews')).length), 2);
+});
+
+test('nothing is answered or left by a key or a click meant for the screen before', { skip }, async t => {
+  const { page, reviews } = await openPage(t, '/practice?lesson=docs%2F20-shell-scripts.md&count=1&go=1', STILL);
+  await page.waitForSelector('[data-live] .option');
+  await answer(page);
+  // A double-click on "See how it went" shows how it went, and does not press what appears there.
+  await page.dblclick('.q-actions [data-main]');
+  await page.waitForSelector('.session-title');
+  await page.waitForTimeout(100);
+  assert.equal(await page.isVisible('.session-title'), true);
+  // G answers a question; at the end there is none.
+  await page.keyboard.press('g');
+  assert.equal((await logged(page, reviews)).length, 1);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('cf.demo.reviews')).length), 1);
+});
+
+test('a browser that cannot save says so, and it stays said', { skip }, async t => {
+  const { page } = await openPage(t, '/practice', STILL);
+  await page.evaluate(() => (Storage.prototype.setItem = () => { throw new Error('full'); }));
+  await page.click('[data-choices] [data-main]');
+  await page.waitForSelector('[data-live] .option');
+  await answer(page);
+  assert.equal(await page.isVisible('[data-unsaved]'), true);
+  await page.click('.session-bar button');
+  await page.click('[data-leave]');
+  assert.match(await page.textContent('[data-unsaved]'), /This browser can't save/);
 });
 
 test('the dashboard card and the end of a lesson say what is due and start it', { skip }, async t => {

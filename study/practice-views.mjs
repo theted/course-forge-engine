@@ -13,7 +13,7 @@ const jsonScript = (id, data) =>
  * The bank as the browser sees it. Text is rendered HTML; links go to reader pages. `events` are
  * the answers this machine holds (local app only), `save` where new ones are sent (or null).
  */
-export const bankData = (config, bank, catalog, { events = [], save = null, items = null } = {}) => {
+export const bankData = (config, bank, catalog, { events = [], save = null, items = null, forms = {} } = {}) => {
   const html = (source, inline = false) => (source ? catalog.fragment(source, { inline }).html : "");
   const label = (href) => {
     const path = href ? href.split("#")[0] : "";
@@ -44,6 +44,8 @@ export const bankData = (config, bank, catalog, { events = [], save = null, item
       trap: html(q.trap ?? "", true),
       apiDrift: html(q.apiDrift ?? "", true),
     })),
+    // The question ids of each mock exam's form, in order: an attempt can go on only while they hold.
+    forms,
     events,
     save,
   };
@@ -109,6 +111,7 @@ export const practicePage = (course, config, data, { readOnly = false } = {}) =>
       <section class="quiz-card" data-card hidden tabindex="-1" aria-label="Question"></section>
       <section class="where" aria-labelledby="where-title">
         <div class="where-head"><h2 id="where-title">Where you stand</h2>${data.modules.length ? seg("by", "Show", [["domains", "Exam domains"], ["modules", "Course modules"]], "domains", "data-by") : ""}</div>
+        <p class="where-sum" data-where-sum hidden></p>
         <div class="where-take">${seg("kind", "Practise any part. Take", [["mixed", "The best mix"], ["due", "Due"], ["missed", "Missed"], ["new", "New"]], "mixed", "data-kind")}<p class="where-kind" data-kind-says></p></div>
         <ul class="where-rows" data-where="domains"></ul>
         <ul class="where-rows" data-where="modules" hidden></ul>
@@ -145,7 +148,7 @@ export const mockPage = (course, config, mock, form, data, { readOnly = false, p
       <p class="lede">${form.items.length} questions in ${form.minutes} minutes, drawn from questions held out of practice and weighted like the exam. The pass mark is ${escape(mark)}.</p>
       <div class="mock-resume" data-mock-resume hidden></div>
       <div class="mock-past" data-mock-past hidden></div>
-      <ul class="mock-rules"><li>You can move between questions, flag any to come back to, and rule out options you are sure are wrong.</li><li>Answers are shown only at the end. When time runs out, the mock is scored as it stands.</li><li>The clock keeps running if you close the page. Come back before it runs out and you go on where you were.</li><li>Every question you miss or skip goes into your review, due tomorrow.</li><li>${escape(record)}</li></ul>
+      <ul class="mock-rules"><li>You can move between questions, flag any to come back to, and rule out options you are sure are wrong.</li><li>Answers are shown only at the end. When time runs out, the mock is scored as it stands.</li><li>The clock keeps running if you close the page. Come back before it runs out and you go on where you were.</li><li>Every question you miss or skip goes into your review, due tomorrow; one you never open does not.</li><li>${escape(record)}</li></ul>
       <div class="run-row"><button type="button" data-mock-start>Start the mock exam</button></div>
     </section>
     <section class="mock-run" data-mock-run hidden>
@@ -197,6 +200,7 @@ export const practiceSummary = (data) => {
     <div class="card-next" data-card-next><p class="due-line">${data.questions.filter((q) => q.pool === "practice").length} questions to practise.</p>
       <p class="run-row"><a class="button secondary" href="/practice">Practise</a></p></div>
     <ul class="ready-rows mini" data-ready-rows></ul>
+    <p class="ready-note" data-ready-note hidden>How much you know of each domain.${data.exam.passing?.raw ? ` The mark is the pass mark, ${Math.round(data.exam.passing.raw * 100)}%.` : ""}</p>
     <p class="streak" data-streak hidden></p>
     ${jsonScript("bank", data)}</section>`;
 };

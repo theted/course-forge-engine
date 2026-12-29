@@ -136,8 +136,8 @@ test('an answer typed after the deadline is discarded, and the mock still submit
   assert.match(r.out, /Time is up\. That answer came too late/);
   assert.match(r.out, /Score: 0 of 5/);
   const { events } = await readReviews(r.env.COURSE_REVIEWS);
-  assert.equal(events.length, 5);
-  assert.ok(events.every(e => !e.correct));
+  // Question 1 is a miss; the four that were never reached are not.
+  assert.deepEqual(events.map(e => e.correct), [false]);
 });
 
 test('the mock submits at the deadline without waiting for an answer', async t => {
@@ -171,5 +171,6 @@ test('quitting a mock asks: abandon records nothing, submit scores the answered 
     script: async ({ input, right }) => input.end(`${right[0]}\n${right[1]}\nq\ns\n`),
   });
   assert.match(submitted.out, /Score: 2 of 5/);
-  assert.equal((await readReviews(submitted.env.COURSE_REVIEWS)).events.filter(e => e.mode === 'mock').length, 5);
+  // The two answers and the question on screen when it was stopped; the two after it were never shown.
+  assert.deepEqual((await readReviews(submitted.env.COURSE_REVIEWS)).events.filter(e => e.mode === 'mock').map(e => e.correct).sort(), [false, true, true]);
 });

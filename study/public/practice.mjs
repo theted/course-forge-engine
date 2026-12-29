@@ -292,10 +292,24 @@ export const shuffle = (list, random = Math.random) => {
   return out;
 };
 
+/** Takes `count` from a list, one from each domain in turn; within a domain the list's order stands. */
+const inTurn = (list, count) => {
+  const queues = new Map();
+  for (const q of list) {
+    if (!queues.has(q.domain)) queues.set(q.domain, []);
+    queues.get(q.domain).push(q);
+  }
+  const out = [];
+  while (out.length < Math.min(count, list.length))
+    for (const queue of queues.values()) if (queue.length && out.length < count) out.push(queue.shift());
+  return out;
+};
+
 /**
- * A practice set: due questions first (most overdue first), then new ones, then the rest, interleaved
- * across domains so one topic never fills a session. `filter` narrows by domain, task or lesson;
- * `kind` keeps only the reviews that are due, the ones last missed or guessed, or the new ones.
+ * A practice set: the reviews that have waited longest first, then new questions and then the rest,
+ * from every domain in turn. What is chosen is then asked in turns too, so one topic never fills a
+ * session's first half. `filter` narrows by domain, task or lesson; `kind` keeps only the reviews
+ * that are due, the ones last missed or guessed, or the new ones.
  */
 export const practiceSet = (questions, states, { count = 10, now = Date.now(), kind = 'mixed', filter = () => true, random = Math.random } = {}) => {
   const ofKind = {
@@ -305,21 +319,10 @@ export const practiceSet = (questions, states, { count = 10, now = Date.now(), k
     new: (s) => s.seen === 0,
   }[kind];
   const pool = [...questions].filter(q => filter(q) && ofKind(states.get(q.id)));
-  const due = pool.filter(q => isDue(states.get(q.id), now));
-  const ranked = shuffle(due, random).sort((a, b) => {
-    const sa = states.get(a.id), sb = states.get(b.id);
-    // Answered-and-due before never-seen; then the longest overdue.
-    return (sb.seen > 0) - (sa.seen > 0) || sa.due - sb.due;
-  });
-  const chosen = ranked.length >= count ? ranked : [...ranked, ...shuffle(pool.filter(q => !due.includes(q)), random)];
-  // Interleave: take round-robin from each domain's queue, keeping each queue's order.
-  const queues = new Map();
-  for (const q of chosen) {
-    if (!queues.has(q.domain)) queues.set(q.domain, []);
-    queues.get(q.domain).push(q);
-  }
-  const out = [];
-  while (out.length < Math.min(count, chosen.length) && [...queues.values()].some(q => q.length))
-    for (const queue of queues.values()) if (queue.length && out.length < count) out.push(queue.shift());
-  return out;
+  const mixed = shuffle(pool, random);
+  const seen = mixed.filter(q => states.get(q.id).seen > 0);
+  const due = seen.filter(q => isDue(states.get(q.id), now)).sort((a, b) => states.get(a.id).due - states.get(b.id).due).slice(0, count);
+  const fresh = inTurn(mixed.filter(q => states.get(q.id).seen === 0), count - due.length);
+  const rest = inTurn(seen.filter(q => !isDue(states.get(q.id), now)), count - due.length - fresh.length);
+  return inTurn([...due, ...fresh, ...rest], count);
 };

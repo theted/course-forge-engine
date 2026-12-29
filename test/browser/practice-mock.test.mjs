@@ -101,13 +101,108 @@ test('a mock whose time ran out while the page was closed is scored as it stood'
   assert.equal(await kept(page), null, 'the attempt is over');
   const [entry] = await kept(page, 'cf.demo.mocks');
   assert.deepEqual([entry.id, entry.correct, entry.total, entry.ts], ['mock-b', 1, 5, deadline]);
-  // Its answers are dated when the clock ran out, not when the page was opened again.
+  // Its answer is dated when the clock ran out, not when the page was opened again. The four questions
+  // that were never opened count in the score, but are no misses to review.
   let rows = [];
-  for (let i = 0; i < 60 && rows.length < 5; i++) {
+  for (let i = 0; i < 60 && !rows.length; i++) {
     rows = (await readFile(reviews, 'utf8')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-    if (rows.length < 5) await page.waitForTimeout(50);
+    if (!rows.length) await page.waitForTimeout(50);
   }
-  assert.deepEqual([rows.length, rows.filter(e => e.correct).length, new Set(rows.map(e => e.ts)).size, Date.parse(rows[0].ts)], [5, 1, 1, deadline]);
+  assert.deepEqual(rows.map(e => [e.correct, Date.parse(e.ts)]), [[true, deadline]]);
+  assert.match(await page.textContent('.report-unopened'), /^You never opened 4 questions\. The score counts them as wrong/);
+});
+
+/** Moves the kept attempt's clock so that it ran out a minute ago. */
+const runOut = page => page.evaluate(key => {
+  const attempt = JSON.parse(localStorage.getItem(key));
+  attempt.deadline = Date.now() - 60_000;
+  attempt.t0 = attempt.deadline - 8 * 60_000;
+  localStorage.setItem(key, JSON.stringify(attempt));
+}, ATTEMPT);
+
+test('an attempt with no answers that ran out is dropped, not scored 0%', { skip }, async t => {
+  const { page } = await begin(t);
+  await runOut(page);
+  await page.goto(new URL('/practice', page.url()).href);
+  assert.doesNotMatch(await page.textContent('[data-mock-last="mock-b"]'), /See its score/);
+  await page.goto(new URL('/mock/mock-b', page.url()).href);
+  assert.match(await page.textContent('[data-mock-resume]'), /nothing was answered, so it wasn't scored/);
+  assert.equal(await page.isVisible('[data-mock-start]'), true);
+  assert.deepEqual([await kept(page), await kept(page, 'cf.demo.mocks')], [null, null]);
+});
+
+test('an attempt on questions that have changed since is dropped, and the page says so', { skip }, async t => {
+  const { page } = await begin(t);
+  await choose(page);
+  // As after an update of the course: the form no longer holds the same questions.
+  await page.evaluate(key => {
+    const attempt = JSON.parse(localStorage.getItem(key));
+    attempt.items[4][1] = 'another wording';
+    localStorage.setItem(key, JSON.stringify(attempt));
+  }, ATTEMPT);
+  await page.goto(new URL('/practice', page.url()).href);
+  assert.doesNotMatch(await page.textContent('[data-mock-last="mock-b"]'), /Go on with it/);
+  await page.goto(new URL('/mock/mock-b', page.url()).href);
+  assert.match(await page.textContent('[data-mock-resume]'), /have changed since you started an attempt, so it can't go on, and it wasn't scored/);
+  assert.equal(await kept(page), null);
+  // A new attempt starts as ever.
+  await page.click('[data-mock-start]');
+  await page.waitForSelector('[data-live] .option');
+  assert.equal(await page.isVisible('[data-mock-resume]'), false);
+});
+
+test('one attempt in two tabs: the answers of both are kept, and it is scored once', { skip }, async t => {
+  const { page } = await begin(t);
+  await choose(page);
+  const second = await page.context().newPage();
+  await second.goto(page.url());
+  await second.waitForSelector('[data-mock-resume-go]');
+  // The first tab goes on after the second has loaded; the second picks up all of it.
+  await page.keyboard.press('n');
+  await choose(page);
+  await second.click('[data-mock-resume-go]');
+  await second.waitForSelector('[data-live] .option');
+  assert.equal(await second.textContent('[data-mock-count]'), '2 answered');
+  // And the first follows what the second does.
+  await second.keyboard.press('n');
+  await choose(second);
+  await page.waitForFunction(() => document.querySelector('[data-mock-count]').textContent === '3 answered');
+  await second.click('[data-mock-submit]');
+  await second.waitForTimeout(600);
+  await second.click('[data-mock-submit]');
+  await second.waitForSelector('.report-head');
+  await page.waitForSelector('[data-mock-past] h2');
+  assert.equal(await page.isVisible('[data-mock-run]'), false, 'the other tab starts over');
+  assert.equal((await kept(page, 'cf.demo.mocks')).length, 1);
+});
+
+test('a double-click on Finish does not skip the question whether to score open questions', { skip }, async t => {
+  const { page } = await begin(t);
+  await choose(page);
+  await page.dblclick('[data-mock-submit]');
+  assert.equal(await page.isVisible('[data-mock-confirm]'), true);
+  assert.equal(await page.isVisible('.report-head'), false);
+});
+
+test('a report can be read again: with Back, from the practice page and from the mock', { skip }, async t => {
+  const { page } = await begin(t);
+  await sit(page, 2);
+  const missed = await page.$$eval('.missed-q', list => list.length);
+  await page.click('.weakest-read a');
+  await page.waitForURL(url => url.pathname.startsWith('/read/'));
+  await page.goBack();
+  await page.waitForSelector('.report-head');
+  assert.equal(await page.textContent('.report-score'), '2 of 5 right, 40%');
+  assert.equal(await page.$$eval('.missed-q', list => list.length), missed);
+  assert.equal(await page.$('.report-then'), null, 'it is not compared with itself');
+  assert.equal((await kept(page, 'cf.demo.mocks')).length, 1, 'and not scored again');
+  await page.goto(new URL('/practice', page.url()).href);
+  await page.click('[data-mock-last="mock-b"] a:has-text("See the last report")');
+  await page.waitForSelector('.report-head');
+  await page.click('[data-retake]');
+  await page.click('[data-mock-reread]');
+  await page.waitForSelector('.report-head');
+  assert.equal(await page.textContent('.report-score'), '2 of 5 right, 40%');
 });
 
 test('a mock report leads on: the misses as a session now, the weakest tasks linked, a retake compared', { skip }, async t => {
@@ -166,6 +261,8 @@ test('a source that is one long address does not widen the report on a phone', {
     },
   });
   await page.tap('[data-mock-submit]');
+  // Longer than a double tap, which is one decision, not two.
+  await page.waitForTimeout(600);
   await page.tap('[data-mock-submit]');
   await page.waitForSelector('.report-head');
   await page.tap('.missed-q > summary');

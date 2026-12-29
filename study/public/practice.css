@@ -198,6 +198,10 @@
   font-size: 0.88rem;
   color: var(--ink-2);
 }
+.where-sum {
+  max-width: var(--measure);
+  margin: 0.5rem 0 1rem;
+}
 .where-rows {
   list-style: none;
   padding: 0;
@@ -468,6 +472,11 @@
 }
 .ready-rows.mini strong {
   font-weight: 400;
+}
+.ready-note {
+  margin: 0 0 0.9rem;
+  font-size: 0.84rem;
+  color: var(--ink-2);
 }
 
 /* Days practised: a square a day, filled when it has answers; today is ringed. */

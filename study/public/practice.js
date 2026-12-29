@@ -94,6 +94,7 @@ const start = (bank) => {
     session: `cf.${bank.slug}.session`,
     prefs: `cf.${bank.slug}.practice`,
     attempt: (id) => `cf.${bank.slug}.mock.${id}`,
+    report: (id) => `cf.${bank.slug}.mock.${id}.report`,
   };
   const csrf = $("meta[name=study-csrf]")?.content ?? "";
   const storage = {
@@ -146,12 +147,33 @@ const start = (bank) => {
     const p = $("[data-io-status]");
     if (p) p.textContent = text;
   };
+  // Once the browser refuses to keep something, a line at the top of the page says so and stays, and
+  // leaving in the middle of a session or a mock asks first.
+  const unsaved = () => {
+    if ($("[data-unsaved]")) return;
+    const way = bank.save ? "Your answers still go to the log on this machine, but a session or mock exam can't be picked up after a reload." : "Finish what you are doing without leaving this page, then export your answers from the practice page.";
+    $("main").prepend(el("p", { class: "notice unsaved", role: "alert", "data-unsaved": true, text: `This browser can't save (its storage is full or blocked). ${way}` }));
+    addEventListener("beforeunload", (e) => {
+      if (busy) e.preventDefault();
+    });
+  };
+  const save = (k, v) => {
+    const kept = storage.set(k, v);
+    if (!kept) unsaved();
+    return kept;
+  };
   const record = (batch) => {
-    events = mergeEvents(events, batch);
-    if (!storage.set(keys.reviews, events)) status("This browser could not save your answers (storage is full or blocked). Export them to keep them.");
+    // Another tab may have stored answers since this page loaded: add to them, never write over them.
+    events = mergeEvents(events, storage.get(keys.reviews, []), batch);
+    save(keys.reviews, events);
     send(batch);
     if (!busy) paint();
   };
+  addEventListener("storage", (e) => {
+    if (e.key !== keys.reviews) return;
+    events = mergeEvents(events, storage.get(keys.reviews, []));
+    if (!busy) paint();
+  });
   const states = () => reviewState(events, questions);
   // How many questions a session takes: the learner's last choice, kept in this browser.
   const size = () => sessionSize(storage.get(keys.prefs, {}).count);
@@ -176,9 +198,10 @@ const start = (bank) => {
 
   // ---- What to practise next ----
 
-  // The task statement the learner knows least of what they have seen of it: null until two are seen.
+  // The task statement the learner knows least of what they have seen of it. One or two answers say
+  // little, so it takes three, or all the questions of a task that has fewer.
   const weakestTask = (pool, st) => {
-    const rows = [...tallyBy(pool, st, (q) => q.task)].map(([task, t]) => ({ task, ...t })).filter((t) => t.seen >= 2 && t.known < t.seen);
+    const rows = [...tallyBy(pool, st, (q) => q.task)].map(([task, t]) => ({ task, ...t })).filter((t) => t.seen >= Math.min(3, Math.max(2, t.total)) && t.known < t.seen);
     rows.sort((a, b) => a.known / a.seen - b.known / b.seen || b.seen - b.known - (a.seen - a.known) || (a.task < b.task ? -1 : 1));
     return rows[0] ?? null;
   };
@@ -328,6 +351,17 @@ const start = (bank) => {
     const kind = $("[data-kind] input:checked", root)?.value ?? "mixed";
     const K = KINDS[kind];
     $("[data-kind-says]", root).textContent = K.says;
+    // How far along, in a line: questions seen and known, and the best mock against the pass mark.
+    const all = tally(pool, st);
+    const held = pool.filter((q) => q.pool === "mock").length;
+    const best = Math.max(-1, ...storage.get(keys.mocks, []).map((h) => (typeof h?.raw === "number" ? h.raw : -1)));
+    const sum = $("[data-where-sum]", root);
+    sum.hidden = !all.seen;
+    sum.textContent = [
+      `You have seen ${all.seen} of ${plural(all.total, "question")} and know ${all.known}.`,
+      held ? `${held} of the ${all.total} ${held === 1 ? "has" : "have"} come in from mock exams you have taken.` : "",
+      !passRaw || !Object.keys(bank.forms ?? {}).length ? "" : best < 0 ? `You have not taken a mock exam yet; the pass mark is ${percent(passRaw)}.` : `Your best mock exam is ${percent(best)}, ${best >= passRaw ? "over" : "under"} the pass mark of ${percent(passRaw)}.`,
+    ].filter(Boolean).join(" ");
     const text = (t) => (t.seen ? `${t.seen} of ${t.total} seen, ${t.known} known` : `${plural(t.total, "question")}, none answered yet`);
     const press = (scope, t) => {
       const n = K.count(t);
@@ -380,6 +414,7 @@ const start = (bank) => {
     for (const ul of lists)
       put(ul, ...rows.filter((r) => r.total).map((r) =>
         el("li", { class: "ready-row" }, el("span", { class: "ready-name" }, el("strong", { text: r.name })), meter(r.right / r.total, (r.seen - r.right) / r.total), el("span", { class: "vh", text: `${r.right} of ${r.total} known` }))));
+    for (const p of $$("[data-ready-note]")) p.hidden = !rows.some((r) => r.total);
   };
 
   // Days practised: a square a day, filled when it has answers, and the run in words. It says what
@@ -405,11 +440,22 @@ const start = (bank) => {
 
   // ---- Mock exams: where each one stands ----
   const attempts = (id) => storage.get(keys.mocks, []).filter((h) => h && h.id === id && typeof h.raw === "number");
-  /** A mock attempt this browser kept, or null. It may be past its deadline: then it is to be scored. */
-  const keptAttempt = (id, index = byId) => {
-    const saved = reopen(storage.get(keys.attempt(id), null), index, { maxAge: 30 * DAY });
-    return saved && typeof saved.deadline === "number" && saved.answers && typeof saved.answers === "object" ? saved : null;
+  /**
+   * A mock attempt this browser kept, or null: none, or the mock's questions have changed since. It
+   * may be past its deadline: then it is to be scored, unless nothing in it was answered.
+   */
+  const keptAttempt = (id) => {
+    const saved = reopen(storage.get(keys.attempt(id), null), byId, { maxAge: 30 * DAY });
+    if (!saved || typeof saved.deadline !== "number" || !saved.answers || typeof saved.answers !== "object") return null;
+    const form = bank.forms?.[id] ?? [];
+    return saved.items.length === form.length && saved.items.every((q, i) => q.id === form[i]) ? saved : null;
   };
+  /** The last scored attempt, with its answers, so that its report can be read again; or null. */
+  const keptReport = (id) => {
+    const saved = reopen(storage.get(keys.report(id), null), byId, { maxAge: Infinity });
+    return saved && typeof saved.at === "number" && saved.answers && typeof saved.answers === "object" ? saved : null;
+  };
+  const begun = (answers) => Object.values(answers).some((ids) => ids.length > 0);
   // The last result as a bar against the pass mark, and how far the best one reached.
   const mockStanding = (past) => {
     const last = past.at(-1);
@@ -427,11 +473,13 @@ const start = (bank) => {
     for (const box of $$("[data-mock-last]")) {
       const id = box.dataset.mockLast;
       const past = attempts(id);
-      const saved = keptAttempt(id);
+      const kept = keptAttempt(id);
+      const saved = kept && (kept.deadline > Date.now() || begun(kept.answers)) ? kept : null;
       const under = saved
         ? el("p", { class: "mock-under" }, saved.deadline > Date.now() ? `An attempt is under way, with ${plural(Math.max(1, Math.round((saved.deadline - Date.now()) / MINUTE)), "minute")} left. ` : "Time ran out on an attempt. ", el("a", { href: `/mock/${id}`, text: saved.deadline > Date.now() ? "Go on with it" : "See its score" }))
         : null;
-      put(box, past.length ? mockStanding(past) : el("p", { class: "mock-words", text: "Not taken yet." }), under);
+      const report = past.length && keptReport(id) ? el("p", { class: "mock-again" }, el("a", { href: `/mock/${id}#report`, text: "See the last report" })) : null;
+      put(box, past.length ? mockStanding(past) : el("p", { class: "mock-words", text: "Not taken yet." }), report, under);
     }
   };
 
@@ -565,7 +613,7 @@ const start = (bank) => {
         if (e.shiftKey && lettered) return $(".strike", row)?.click();
         input.click();
         input.focus();
-      } else if (key === "Enter" && !["BUTTON", "A", "SUMMARY"].includes(tag)) {
+      } else if (key === "Enter" && !e.repeat && !["BUTTON", "A", "SUMMARY"].includes(tag)) {
         const main = $("[data-main]", sheet);
         if (main && !main.disabled) {
           e.preventDefault();
@@ -601,7 +649,7 @@ const start = (bank) => {
       note.textContent = text;
       note.hidden = !text;
     };
-    const keep = () => storage.set(keys.session, bookmark(session.items, { results: session.results, seed: session.seed, ask: session.ask, t0: session.t0 }));
+    const keep = () => save(keys.session, bookmark(session.items, { results: session.results, seed: session.seed, ask: session.ask, t0: session.t0 }));
     // During a session the page is the sheet and nothing else.
     const enter = (next) => {
       session = next;
@@ -613,7 +661,7 @@ const start = (bank) => {
       show();
     };
     const leave = () => {
-      session = null;
+      session = onGuess = null;
       busy = false;
       storage.drop(keys.session);
       root.classList.remove("in-session");
@@ -752,6 +800,7 @@ const start = (bank) => {
     };
 
     const end = () => {
+      onGuess = null;
       const { items, results, ask, t0 } = session;
       storage.drop(keys.session);
       const answered = items.slice(0, results.length);
@@ -797,6 +846,15 @@ const start = (bank) => {
       sheet.focus({ preventScroll: true });
     };
 
+    // The button that comes next stands where Check was, so the second half of a double-click, or an
+    // Enter held down, would press it before you have read anything.
+    sheet.addEventListener("click", (e) => {
+      if (e.detail > 1 && e.target.closest(".q-actions button:not([data-check], [data-guess])")) e.stopPropagation();
+    }, true);
+    sheet.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.repeat) e.preventDefault();
+    });
+
     root.addEventListener("click", (e) => {
       const press = e.target.closest("[data-ask]");
       if (press) return begin(JSON.parse(press.dataset.ask));
@@ -829,6 +887,8 @@ const start = (bank) => {
       history.replaceState(null, "", location.pathname + location.search);
       if (saved) return resume(saved);
     }
+    // A reload in the middle of a session goes on with it; coming from elsewhere, the page offers it.
+    if (saved && performance.getEntriesByType("navigation")[0]?.type === "reload") return resume(saved);
     if (asked.kind !== "mixed") {
       $(`[data-kind] input[value="${asked.kind}"]`, root).checked = true;
       paintWhere();
@@ -867,7 +927,8 @@ const start = (bank) => {
     const submit = $("[data-mock-submit]", root);
     const intro = $("[data-mock-intro]", root);
     const rise = dock(sheet, [$(".mock-bar", root)]);
-    // {deadline, at, answers, flags, strikes, seed, t0}: all of it is kept, so a reload loses nothing.
+    // {deadline, at, answers, flags, strikes, seen, seed, t0}: all of it is kept, so a reload loses
+    // nothing. `seen` has the questions that were opened.
     let run = null;
     let timer = 0, done = false, said = "";
     const orders = new Map();
@@ -884,13 +945,17 @@ const start = (bank) => {
       if (box.top < frame.top) nav.scrollTop -= frame.top - box.top + 8;
       else if (box.bottom > frame.bottom) nav.scrollTop += box.bottom - frame.bottom + 8;
     };
-    const keep = () =>
-      storage.set(keys.attempt(id), bookmark(items, {
-        deadline: run.deadline, at: run.at, answers: run.answers, flags: [...run.flags], seed: run.seed, t0: run.t0,
+    // Whether the browser holds this attempt: then what it holds tells if another tab has ended it.
+    let held = false;
+    const keep = () => {
+      held = save(keys.attempt(id), bookmark(items, {
+        deadline: run.deadline, at: run.at, answers: run.answers, flags: [...run.flags], seen: [...run.seen], seed: run.seed, t0: run.t0,
         strikes: Object.fromEntries([...run.strikes].filter(([, set]) => set.size).map(([qid, set]) => [qid, [...set]])),
       }));
+    };
+    const ended = () => held && storage.get(keys.attempt(id), null)?.seed !== run.seed;
     const wake = (saved) => ({
-      deadline: saved.deadline, at: Math.min(Math.max(0, saved.at ?? 0), items.length - 1), answers: saved.answers, flags: new Set(saved.flags ?? []), seed: saved.seed ?? "", t0: saved.t0 ?? saved.deadline - total,
+      deadline: saved.deadline, at: Math.min(Math.max(0, saved.at ?? 0), items.length - 1), answers: saved.answers, flags: new Set(saved.flags ?? []), seen: new Set(saved.seen ?? items.map((q) => q.id)), seed: saved.seed ?? "", t0: saved.t0 ?? saved.deadline - total,
       strikes: new Map(Object.entries(saved.strikes ?? {}).map(([qid, ids]) => [qid, new Set(ids)])),
     });
 
@@ -907,8 +972,8 @@ const start = (bank) => {
       nextButton.classList.toggle("secondary", answered === items.length);
       reveal($(".qcell.current", grid));
     };
-    const show = (i) => {
-      run.at = i;
+    const draw = () => {
+      const i = run.at;
       const q = items[i];
       if (!run.strikes.has(q.id)) run.strikes.set(q.id, new Set());
       $("[data-mock-pos]", root).textContent = `Question ${i + 1} of ${items.length}`;
@@ -933,9 +998,14 @@ const start = (bank) => {
       $("[data-mock-prev]", root).disabled = i === 0;
       nextButton.disabled = i === items.length - 1;
       confirm.hidden = true;
-      keep();
       paintGrid();
       rise();
+    };
+    const show = (i) => {
+      run.at = i;
+      run.seen.add(items[i].id);
+      keep();
+      draw();
     };
     const tick = () => {
       const left = run.deadline - Date.now();
@@ -968,20 +1038,64 @@ const start = (bank) => {
       sheet.focus({ preventScroll: true });
     };
 
-    // The report: the score against the pass mark and against the last attempt, then what to do.
+    // Back to the first page of the mock, with a line that says why.
+    const drop = (why) => {
+      clearInterval(timer);
+      storage.drop(keys.attempt(id));
+      run = null;
+      busy = held = false;
+      $("[data-mock-run]", root).hidden = true;
+      root.classList.remove("running");
+      intro.hidden = false;
+      const box = $("[data-mock-resume]", root);
+      box.hidden = false;
+      put(box, el("p", { role: "status", text: why }));
+    };
+    const lapse = () => drop("Time ran out on an attempt in which nothing was answered, so it wasn't scored.");
+    // The same attempt in two tabs: this one follows the answers given in the other, and starts over when
+    // the other has ended it.
+    addEventListener("storage", (e) => {
+      if (e.key !== keys.attempt(id) || !run || done) return;
+      if (ended()) return location.reload();
+      const other = keptAttempt(id);
+      if (!other) return;
+      run = { ...wake(other), at: run.at };
+      draw();
+    });
+
+    // Scores the attempt and keeps the result. Every question counts in the score, as in the exam; one
+    // that was never opened is not a miss to review, since nothing was learned about it.
     const finish = ({ timeUp = false, away = false } = {}) => {
       if (done) return;
+      // Scored or dropped in another tab: this page starts over from what is stored now.
+      if (ended()) return location.reload();
+      if (timeUp && !begun(run.answers)) return lapse();
       done = true;
       busy = false;
       clearInterval(timer);
-      const ended = away ? run.deadline : Date.now();
+      const at = away ? run.deadline : Date.now();
       const report = scoreForm({ exam: bank.exam, domains: bank.domains, tasks: bank.tasks }, items, run.answers);
-      const before = attempts(id);
-      record(items.map((q) => newEvent(q, isCorrect(q, run.answers[q.id] ?? []), "mock", new Date(ended))));
-      const secs = Math.round((Math.min(ended, run.deadline) - run.t0) / 1000);
-      const entry = { id, ts: ended, raw: report.raw, scaled: report.scaled, passed: report.passed, correct: report.correct, total: report.total, secs, domains: report.domains.map((d) => [d.id, d.correct, d.total]), missed: report.missed };
-      storage.set(keys.mocks, [...storage.get(keys.mocks, []), entry].slice(-50));
+      record(items.filter((q) => run.seen.has(q.id)).map((q) => newEvent(q, isCorrect(q, run.answers[q.id] ?? []), "mock", new Date(at))));
+      const secs = Math.round((Math.min(at, run.deadline) - run.t0) / 1000);
+      const entry = { id, ts: at, raw: report.raw, scaled: report.scaled, passed: report.passed, correct: report.correct, total: report.total, secs, domains: report.domains.map((d) => [d.id, d.correct, d.total]), missed: report.missed };
+      save(keys.mocks, [...storage.get(keys.mocks, []), entry].slice(-50));
       storage.drop(keys.attempt(id));
+      save(keys.report(id), bookmark(items, { answers: run.answers, flags: [...run.flags], seen: [...run.seen], seed: run.seed, t0: run.t0, deadline: run.deadline, at, timeUp, away }));
+      // The address says it is the report, so Back from a lesson comes to it again.
+      history.replaceState(null, "", "#report");
+      tell({ report, at, secs, timeUp, away, fresh: true });
+    };
+    const reread = (kept) => {
+      run = wake(kept);
+      done = true;
+      const report = scoreForm({ exam: bank.exam, domains: bank.domains, tasks: bank.tasks }, items, run.answers);
+      tell({ report, at: kept.at, secs: Math.round((Math.min(kept.at, run.deadline) - run.t0) / 1000), timeUp: kept.timeUp, away: kept.away });
+    };
+
+    // The report: the score against the pass mark and against the attempt before it, then what to do.
+    const tell = ({ report, at, secs, timeUp = false, away = false, fresh = false }) => {
+      const before = attempts(id).filter((h) => h.ts < at);
+      const unopened = items.filter((q) => !run.seen.has(q.id)).length;
       intro.hidden = true;
       $("[data-mock-run]", root).hidden = true;
       root.classList.remove("running");
@@ -998,12 +1112,15 @@ const start = (bank) => {
       const scale = el("p", { class: "score-scale" }, el("span", { class: `score-pass${passPct > 60 ? " before" : ""}`, text: `Pass mark ${passPct}%` }));
       $(".score-pass", scale).style.left = `${passPct}%`;
       const again = el("button", { type: "button", class: "secondary", "data-retake": true, text: "Take it again" });
-      again.addEventListener("click", () => location.reload());
+      again.addEventListener("click", () => {
+        history.replaceState(null, "", location.pathname);
+        location.reload();
+      });
       // The misses go to the practice page as a session that is ready to pick up.
       const rerun = report.missed.length ? el("button", { type: "button", "data-mock-rerun": true, text: report.missed.length === 1 ? "Practise the one you missed" : `Practise the ${report.missed.length} you missed` }) : null;
       rerun?.addEventListener("click", () => {
         const title = $("h1")?.textContent ?? "the mock exam";
-        storage.set(keys.session, bookmark(shuffle(report.missed.map((qid) => byId.get(qid))), { results: [], seed: crypto.randomUUID().slice(0, 8), ask: { ids: report.missed, label: `what you missed in ${title}` }, t0: Date.now() }));
+        save(keys.session, bookmark(shuffle(report.missed.map((qid) => byId.get(qid))), { results: [], seed: crypto.randomUUID().slice(0, 8), ask: { ids: report.missed, label: `what you missed in ${title}` }, t0: Date.now() }));
         location.href = "/practice#resume";
       });
       const used = bank.pace && secs >= items.length ? el("p", { class: "report-pace" }, `You used ${plural(Math.max(1, Math.round(secs / 60)), "minute")} of ${total / MINUTE}: ${span(Math.round(secs / items.length))} a question, and the exam allows ${span(bank.pace)}.`) : null;
@@ -1026,11 +1143,12 @@ const start = (bank) => {
         el("div", { class: `report-head ${report.passed ? "pass" : "miss"}` },
           el("h2", { id: "report-title", text: report.passed ? "Passed" : "Not passed yet" }),
           el("p", { class: "report-score" }, el("strong", { text: `${report.correct} of ${report.total}` }), ` right, ${pct}%`),
-          meter(report.raw, 0, { grow: true }),
+          meter(report.raw, 0, { grow: fresh }),
           scale,
           last ? el("p", { class: "report-then" }, moved > 0 ? el("strong", { text: `Up ${plural(moved, "point")}` }) : moved < 0 ? el("strong", { text: `Down ${plural(-moved, "point")}` }) : el("strong", { text: "The same" }), ` ${moved ? "on" : "as"} your last attempt, ${percent(last.raw)} on ${day(last.ts)}.`, best && best !== last && best.raw > report.raw ? ` Your best is ${percent(best.raw)}.` : best && report.raw > best.raw ? " This is your best so far." : "") : null,
           report.passed ? el("span", { class: "stamp", "aria-hidden": "true", text: "Passed" }) : null),
         timeUp ? el("p", { class: "notice", text: away ? "Time ran out while you were away, so the mock was scored as it stood." : "Time ran out, so the mock was scored as it stood." }) : null,
+        unopened ? el("p", { class: "report-unopened", text: `You never opened ${plural(unopened, "question")}. The score counts ${unopened === 1 ? "it" : "them"} as wrong, as the exam would, but ${unopened === 1 ? "it isn't" : "they aren't"} among your misses to review.` }) : null,
         report.scaled !== null ? el("p", { class: "report-scaled", text: `Estimated scaled score: ${report.scaled}, against a pass mark of ${passMark}. An estimate from your share of right answers, not the vendor's formula.` }) : null,
         used,
         el("div", { class: "run-row report-next" },
@@ -1053,6 +1171,7 @@ const start = (bank) => {
       const [main, ...rest] = $$(".report-next button:not(.secondary)", out);
       for (const b of rest) b.classList.add("secondary");
       main?.setAttribute("data-main", "");
+      if (!fresh) return;
       if (report.passed) $(".report-head", out).classList.add("just-passed");
       out.focus({ preventScroll: true });
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -1067,14 +1186,26 @@ const start = (bank) => {
         el("h2", { text: past.length === 1 ? "Your attempt so far" : `Your ${past.length} attempts` }),
         ...mockStanding(past),
         el("ol", { class: "attempts" }, past.slice(-5).reverse().map((h) =>
-          el("li", {}, el("span", { class: "attempt-day", text: day(h.ts) }), el("span", { class: "attempt-score", text: h.total ? `${h.correct} of ${h.total}, ${percent(h.raw)}` : percent(h.raw) }), el("span", { class: `mock-state ${h.passed ? "pass" : "open"}`, text: h.passed ? "Passed" : "Not passed" })))));
+          el("li", {}, el("span", { class: "attempt-day", text: day(h.ts) }), el("span", { class: "attempt-score", text: h.total ? `${h.correct} of ${h.total}, ${percent(h.raw)}` : percent(h.raw) }), el("span", { class: `mock-state ${h.passed ? "pass" : "open"}`, text: h.passed ? "Passed" : "Not passed" })))),
+        keptReport(id) ? el("p", {}, el("button", { type: "button", class: "secondary", "data-mock-reread": true, text: "See the last report" })) : null);
+      $("[data-mock-reread]", box)?.addEventListener("click", () => {
+        history.replaceState(null, "", "#report");
+        reread(keptReport(id));
+        window.scrollTo({ top: 0, behavior: "instant" });
+        $("[data-mock-report]", root).focus({ preventScroll: true });
+      });
     }
-    const fresh = () => go({ deadline: Date.now() + total, at: 0, answers: {}, flags: new Set(), strikes: new Map(), seed: crypto.randomUUID().slice(0, 8), t0: Date.now() });
+    const fresh = () => go({ deadline: Date.now() + total, at: 0, answers: {}, flags: new Set(), seen: new Set(), strikes: new Map(), seed: crypto.randomUUID().slice(0, 8), t0: Date.now() });
     const startRow = $("[data-mock-start]", root).closest(".run-row");
     const saved = keptAttempt(id);
-    if (saved && saved.deadline <= Date.now()) {
+    const scored = location.hash === "#report" && !storage.get(keys.attempt(id), null) ? keptReport(id) : null;
+    if (scored) reread(scored);
+    else if (!saved && storage.get(keys.attempt(id), null)) {
+      drop("The questions of this mock exam have changed since you started an attempt, so it can't go on, and it wasn't scored.");
+    } else if (saved && saved.deadline <= Date.now()) {
       // The clock ran out while the page was closed: scored as it stood, at the time it ended.
       run = wake(saved);
+      held = true;
       finish({ timeUp: true, away: true });
     } else if (saved) {
       const box = $("[data-mock-resume]", root);
@@ -1094,8 +1225,11 @@ const start = (bank) => {
         el("div", { class: "run-row" }, onward, anew),
         el("p", { class: "mock-resume-note", text: "Starting anew drops that attempt without scoring it." }));
       onward.addEventListener("click", () => {
+        // As it is now, not as it was when this page loaded: another tab may have gone on with it.
+        const now = keptAttempt(id);
+        if (!now || now.seed !== saved.seed) return location.reload();
         clearInterval(watch);
-        go(wake(saved));
+        go(wake(now));
       });
       anew.addEventListener("click", () => {
         clearInterval(watch);
@@ -1105,7 +1239,10 @@ const start = (bank) => {
         $("[data-mock-start]", root).focus();
       });
     }
-    $("[data-mock-start]", root).addEventListener("click", fresh);
+    $("[data-mock-start]", root).addEventListener("click", () => {
+      $("[data-mock-resume]", root).hidden = true;
+      fresh();
+    });
     grid.addEventListener("click", (e) => {
       const b = e.target.closest("[data-go]");
       if (b) show(Number(b.dataset.go));
@@ -1119,7 +1256,9 @@ const start = (bank) => {
     $("[data-mock-prev]", root).addEventListener("click", () => move(-1));
     nextButton.addEventListener("click", () => move(1));
     flagButton.addEventListener("click", toggleFlag);
-    submit.addEventListener("click", () => {
+    submit.addEventListener("click", (e) => {
+      // The second half of a double-click is not a second decision.
+      if (e.detail > 1) return;
       const open = items.filter((q) => !complete(q)).length;
       if (!open || confirm.dataset.armed) return finish();
       // Asks once more in place, instead of a browser dialog.

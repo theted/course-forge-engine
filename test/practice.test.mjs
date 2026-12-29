@@ -76,6 +76,17 @@ test('a practice set puts due questions first and mixes domains', () => {
   assert.deepEqual(practiceSet(qs, states, { count: 10, filter: x => x.domain === 'd2', now }).map(x => x.domain), ['d2', 'd2']);
 });
 
+test('every due review is in a practice set before any new question, whatever its domain', () => {
+  // Seven due in one domain, none in the other two: new questions must not push them out.
+  const old = Array.from({ length: 7 }, (_, i) => q(`a${i}`));
+  const fresh = ['d2', 'd3'].flatMap(d => Array.from({ length: 9 }, (_, i) => q(`${d}-${i}`, d)));
+  const states = reviewState(old.map(x => answer(x, false, 0)), [...old, ...fresh]);
+  const set = practiceSet([...fresh, ...old], states, { count: 10, now: T0 + 2 * DAY, random: seeded('y') });
+  assert.equal(set.length, 10);
+  assert.equal(set.filter(x => x.domain === 'd1').length, 7);
+  assert.deepEqual(new Set(set.slice(0, 3).map(x => x.domain)), new Set(['d1', 'd2', 'd3']), 'and they are still asked in turns');
+});
+
 test('mock questions join review only after a mock has shown them', () => {
   const p = q('p'), m = q('m', 'd1', { pool: 'mock' });
   assert.deepEqual(reviewPool([p, m], reviewState([], [p, m])).map(x => x.id), ['p']);

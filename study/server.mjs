@@ -261,7 +261,7 @@ export const startStudy = async ({
       // A link may set the page to a lesson, a domain or a kind (practiceHref); the browser reads that.
       if (req.method === "GET" && /^\/practice(\?|$)/.test(url) && course.practice) {
         const view = await progressView();
-        const data = bankData(config, bank, catalog, { events: await answers(), save });
+        const data = bankData(config, bank, catalog, { events: await answers(), save, forms: Object.fromEntries([...forms].map(([id, form]) => [id, form.items])) });
         return send(200, "text/html", layout("Practice questions", practicePage(course, config, data, { readOnly }), {
           source, csrf, course, view, extras, environment, page: "practice", scripts: ["/assets/practice.js"],
         }));
@@ -272,7 +272,7 @@ export const startStudy = async ({
         const view = await progressView();
         const form = forms.get(mock.id) ?? null;
         const items = form ? form.items.map((id) => bank.questions.get(id)) : [];
-        const data = bankData(config, bank, catalog, { events: await answers(), save, items });
+        const data = bankData(config, bank, catalog, { events: await answers(), save, items, forms: form ? { [mock.id]: form.items } : {} });
         const problem = formProblems.find((p) => p.startsWith(`${mock.id}:`)) ?? null;
         return send(200, "text/html", layout(mock.title, mockPage(course, config, mock, form, data, { readOnly, problem }), {
           source, csrf, course, view, extras, environment, page: `mock/${mock.id}`, here: mock.id, scripts: ["/assets/practice.js"],
