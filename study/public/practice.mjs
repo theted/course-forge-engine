@@ -2,9 +2,10 @@
 // an append-only log of answers, readiness per exam domain, and mock exam scoring. No imports and no
 // I/O: callers bring the events and questions.
 //
-// An event is one answer: {eid, qid, qhash, ts, correct, mode}. eid is unique, so logs from several
-// places (this browser, another phone, the terminal) merge without double counting. qhash is the
-// question's wording when it was answered: after an edit the old answers no longer count.
+// An event is one answer: {eid, qid, qhash, ts, correct, mode, guess?}. eid is unique, so logs from
+// several places (this browser, another phone, the terminal) merge without double counting. qhash is
+// the question's wording when it was answered: after an edit the old answers no longer count. guess is
+// there, and true, when the learner said the answer was a guess.
 
 const DAY = 86_400_000;
 /** Days until a question in box 0..4 is due again. A new question is box 0, due now. */
@@ -14,7 +15,8 @@ const MODES = new Set(['practice', 'mock']);
 export const validEvent = (e) => {
   return Boolean(e) && typeof e === 'object' && typeof e.eid === 'string' && e.eid.length >= 8 && e.eid.length <= 64
     && typeof e.qid === 'string' && typeof e.qhash === 'string' && typeof e.correct === 'boolean'
-    && typeof e.ts === 'string' && !Number.isNaN(Date.parse(e.ts)) && MODES.has(e.mode);
+    && typeof e.ts === 'string' && !Number.isNaN(Date.parse(e.ts)) && MODES.has(e.mode)
+    && (e.guess === undefined || typeof e.guess === 'boolean');
 };
 
 /** Merges logs by eid, oldest first; malformed entries are dropped. */
@@ -24,18 +26,19 @@ export const mergeEvents = (...lists) => {
   return [...byId.values()].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts) || (a.eid < b.eid ? -1 : 1));
 };
 
-export const newEvent = (q, correct, mode = 'practice', now = new Date()) => {
-  return { eid: globalThis.crypto.randomUUID(), qid: q.id, qhash: q.hash, ts: now.toISOString(), correct, mode };
+export const newEvent = (q, correct, mode = 'practice', now = new Date(), { guess = false } = {}) => {
+  return { eid: globalThis.crypto.randomUUID(), qid: q.id, qhash: q.hash, ts: now.toISOString(), correct, mode, ...(guess ? { guess: true } : {}) };
 };
 
 /**
  * Box, due time and tallies per question. A correct answer moves a due question up one box; a
  * correct answer before it is due changes nothing (reviewing early proves less); a miss always
- * sends it back to box 1, due tomorrow. Questions never answered are box 0, due now.
+ * sends it back to box 1, due tomorrow, and so does a right answer that was a guess: it is `guessed`
+ * until it is answered right without one. Questions never answered are box 0.
  */
 export const reviewState = (events, questions) => {
   const states = new Map();
-  for (const q of questions) states.set(q.id, { box: 0, due: 0, last: null, seen: 0, right: 0, lastCorrect: null });
+  for (const q of questions) states.set(q.id, { box: 0, due: 0, last: null, seen: 0, right: 0, lastCorrect: null, guessed: false });
   const hashes = new Map([...questions].map(q => [q.id, q.hash]));
   for (const e of events) {
     const s = states.get(e.qid);
@@ -44,7 +47,8 @@ export const reviewState = (events, questions) => {
     s.seen++;
     if (e.correct) s.right++;
     s.lastCorrect = e.correct;
-    if (!e.correct) {
+    s.guessed = e.correct && e.guess === true;
+    if (!e.correct || s.guessed) {
       s.box = 1;
       s.due = at + GAPS[1] * DAY;
     } else if (at >= s.due) {
@@ -57,6 +61,98 @@ export const reviewState = (events, questions) => {
 };
 
 export const isDue = (state, now = Date.now()) => state.due <= now;
+
+/** Whether the learner knows this one: right on the last try, and not by guessing. */
+export const isKnown = (state) => state.lastCorrect === true && !state.guessed;
+
+/**
+ * What a list of questions looks like to the learner. `due` counts questions seen before whose review
+ * has come round; the never-seen ones are `fresh`, not due. `missed` were wrong on the last try.
+ */
+export const tally = (questions, states, now = Date.now()) => {
+  const t = { total: 0, seen: 0, fresh: 0, due: 0, known: 0, guessed: 0, missed: 0 };
+  for (const q of questions) {
+    const s = states.get(q.id);
+    t.total++;
+    if (!s?.seen) {
+      t.fresh++;
+      continue;
+    }
+    t.seen++;
+    if (isDue(s, now)) t.due++;
+    if (isKnown(s)) t.known++;
+    else if (s.guessed) t.guessed++;
+    else t.missed++;
+  }
+  return t;
+};
+
+/** A tally for each value of `keyOf(question)`: per lesson, task statement or module. */
+export const tallyBy = (questions, states, keyOf, now = Date.now()) => {
+  const groups = new Map();
+  for (const q of questions) {
+    const key = keyOf(q);
+    if (key === null || key === undefined) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(q);
+  }
+  return new Map([...groups].map(([key, list]) => [key, tally(list, states, now)]));
+};
+
+// ---- Where a session's questions come from ----
+// A scope is a short string: "" (the whole bank), "domain:d1", "task:1.2", "module:3" or
+// "lesson:docs/10-x.md". Pages link to one with practiceHref(), and the practice page reads it back.
+const SCOPES = new Set(['domain', 'task', 'module', 'lesson']);
+
+export const inScope = (scope, q) => {
+  if (!scope) return true;
+  const i = scope.indexOf(':');
+  return String(q[scope.slice(0, i)] ?? '') === scope.slice(i + 1);
+};
+
+/** Which questions a session takes: whatever is most useful, or one kind only. */
+export const KINDS = ['mixed', 'due', 'missed', 'new'];
+
+/** The practice page, set to a scope and kind; `go` starts the session at once. */
+export const practiceHref = ({ scope = '', kind = 'mixed', count = null, go = false } = {}) => {
+  const params = new URLSearchParams();
+  const i = scope.indexOf(':');
+  if (i > 0) params.set(scope.slice(0, i), scope.slice(i + 1));
+  if (kind !== 'mixed') params.set('kind', kind);
+  if (count) params.set('count', String(count));
+  if (go) params.set('go', '1');
+  const query = params.toString();
+  return `/practice${query ? `?${query}` : ''}`;
+};
+
+/** The other way round. Unknown values are dropped, so an old link still opens the page. */
+export const readPracticeQuery = (search) => {
+  const params = new URLSearchParams(search);
+  const type = [...SCOPES].find((s) => params.get(s));
+  const count = Number(params.get('count'));
+  return {
+    scope: type ? `${type}:${params.get(type)}` : '',
+    kind: KINDS.includes(params.get('kind')) ? params.get('kind') : 'mixed',
+    count: Number.isInteger(count) && count > 0 && count <= 100 ? count : null,
+    go: params.get('go') === '1',
+  };
+};
+
+// ---- Picking up where you left off ----
+// A session or a mock attempt is kept in the browser as {v, ts, items: [[id, hash]], ...state}.
+const HOUR = 3_600_000;
+export const bookmark = (items, state, now = Date.now()) => ({ ...state, v: 1, ts: now, items: items.map((q) => [q.id, q.hash]) });
+
+/** The kept state with its questions, or null: too old, damaged, or a question has changed since. */
+export const reopen = (saved, byId, { now = Date.now(), maxAge = 12 * HOUR } = {}) => {
+  if (!saved || typeof saved !== 'object' || saved.v !== 1 || !Array.isArray(saved.items) || !saved.items.length) return null;
+  if (!(now - saved.ts <= maxAge)) return null;
+  const items = saved.items.map((pair) => {
+    const q = Array.isArray(pair) ? byId.get(pair[0]) : null;
+    return q && q.hash === pair[1] ? q : null;
+  });
+  return items.includes(null) ? null : { ...saved, items };
+};
 
 /**
  * The questions review draws from: the practice pool, plus mock-pool questions once a mock has shown
@@ -73,17 +169,17 @@ export const isCorrect = (q, chosen) => {
 
 /**
  * Readiness per domain from the last answer to each question: how much of the domain has been seen
- * and how much of that was right. `recommend` is the domain where practice gains the most: the
- * largest weight × what is not yet known.
+ * and how much of that was right (a guess isn't). `recommend` is the domain where practice gains the
+ * most: the largest weight × what is not yet known. A hands-on exam may publish no weights; its
+ * domains then count the same.
  */
 export const readiness = (domains, questions, states) => {
   const rows = domains.map(d => {
     const qs = [...questions].filter(q => q.domain === d.id);
-    const seen = qs.filter(q => states.get(q.id)?.seen);
-    const right = seen.filter(q => states.get(q.id).lastCorrect).length;
-    const accuracy = seen.length ? right / seen.length : 0;
-    const coverage = qs.length ? seen.length / qs.length : 0;
-    return { id: d.id, name: d.name, weight: d.weight, total: qs.length, seen: seen.length, right, accuracy, gap: d.weight * (1 - accuracy * coverage) };
+    const { total, seen, known: right, guessed } = tally(qs, states);
+    const accuracy = seen ? right / seen : 0;
+    const coverage = total ? seen / total : 0;
+    return { id: d.id, name: d.name, weight: d.weight, total, seen, right, guessed, accuracy, gap: (d.weight ?? 1) * (1 - accuracy * coverage) };
   });
   const candidates = rows.filter(r => r.total);
   const recommend = candidates.length ? candidates.reduce((a, b) => (b.gap > a.gap ? b : a)).id : null;
@@ -193,18 +289,25 @@ export const shuffle = (list, random = Math.random) => {
 };
 
 /**
- * A practice set: due questions first (most overdue first), then new ones, interleaved across
- * domains so one topic never fills a session. `filter` narrows by domain or task.
+ * A practice set: due questions first (most overdue first), then new ones, then the rest, interleaved
+ * across domains so one topic never fills a session. `filter` narrows by domain, task or lesson;
+ * `kind` keeps only the reviews that are due, the ones last missed or guessed, or the new ones.
  */
-export const practiceSet = (questions, states, { count = 10, now = Date.now(), dueOnly = false, filter = () => true, random = Math.random } = {}) => {
-  const pool = [...questions].filter(filter);
+export const practiceSet = (questions, states, { count = 10, now = Date.now(), kind = 'mixed', filter = () => true, random = Math.random } = {}) => {
+  const ofKind = {
+    mixed: () => true,
+    due: (s) => s.seen > 0 && isDue(s, now),
+    missed: (s) => s.seen > 0 && !isKnown(s),
+    new: (s) => s.seen === 0,
+  }[kind];
+  const pool = [...questions].filter(q => filter(q) && ofKind(states.get(q.id)));
   const due = pool.filter(q => isDue(states.get(q.id), now));
   const ranked = shuffle(due, random).sort((a, b) => {
     const sa = states.get(a.id), sb = states.get(b.id);
     // Answered-and-due before never-seen; then the longest overdue.
     return (sb.seen > 0) - (sa.seen > 0) || sa.due - sb.due;
   });
-  const chosen = dueOnly ? ranked : ranked.length >= count ? ranked : [...ranked, ...shuffle(pool.filter(q => !due.includes(q)), random)];
+  const chosen = ranked.length >= count ? ranked : [...ranked, ...shuffle(pool.filter(q => !due.includes(q)), random)];
   // Interleave: take round-robin from each domain's queue, keeping each queue's order.
   const queues = new Map();
   for (const q of chosen) {

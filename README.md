@@ -222,8 +222,9 @@ hands-on features are tested on throwaway courses in `test/lab.test.mjs`.
 
 ## Design
 
-The study app is one hand-written style sheet (`study/public/study.css`) and two ES modules
-(`study.js`, `practice.js`); there is no build step and nothing loads from the network.
+The study app is two hand-written style sheets (`study/public/study.css`, and `practice.css` for
+practice and mock exams) and two ES modules (`study.js`, `practice.js`); there is no build step and
+nothing loads from the network.
 
 **Direction: board and paper.** The dark theme is a slate board written in chalk: green-black
 slate, chalk white, yellow chalk for what comes next, green and pink chalk for pass and miss. The

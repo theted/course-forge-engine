@@ -1,7 +1,7 @@
 // Question practice in the browser: spaced review sessions, timed mock exams, readiness per domain,
 // and export/import of answers. The page carries the bank as JSON (#bank); answers are kept in
 // localStorage, and on the local app also sent to this machine's answer log.
-import { activity, isCorrect, isDue, mergeEvents, newEvent, practiceSet, readiness, reviewPool, reviewState, scoreForm, shuffle } from "/assets/practice.mjs";
+import { activity, bookmark, inScope, isCorrect, mergeEvents, newEvent, practiceSet, readiness, readPracticeQuery, reviewPool, reviewState, scoreForm, shuffle, tally } from "/assets/practice.mjs";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -104,22 +104,22 @@ const start = (bank) => {
   const summary = () => {
     const st = states();
     const pool = reviewPool(questions, st);
-    const due = pool.filter((q) => isDue(st.get(q.id))).length;
+    const { due, fresh } = tally(pool, st);
     const seen = pool.filter((q) => st.get(q.id).seen);
     const next = Math.min(...seen.map((q) => st.get(q.id).due));
     for (const p of $$("[data-due-line]"))
       p.replaceChildren(
         ...(due && seen.length
-          ? [el("strong", { text: String(due) }), ` of ${pool.length} questions are due now.`]
+          ? [el("strong", { text: String(due) }), ` due for review${fresh ? `, and ${fresh} you haven't seen yet` : ""}.`]
           : seen.length
-            ? [`Nothing is due right now. The next review is ${when(next)}.`]
+            ? [`Nothing is due right now. The next review is ${when(next)}${fresh ? `, and there are ${fresh} new ones` : ""}.`]
             : [el("strong", { text: String(pool.length) }), " questions to practise. None answered yet."]),
       );
     const { rows, recommend } = readiness(bank.domains, pool, st);
     for (const list of $$("[data-ready-rows]")) {
       list.replaceChildren(...rows.filter((r) => r.total).map((r) =>
         el("li", { class: "ready-row" },
-          el("span", { class: "ready-name" }, el("strong", { text: r.name }), el("span", { class: "ready-weight", text: `${r.weight}% of the exam` })),
+          el("span", { class: "ready-name" }, el("strong", { text: r.name }), r.weight ? el("span", { class: "ready-weight", text: `${r.weight}% of the exam` }) : null),
           meter(r.right / r.total, (r.seen - r.right) / r.total),
           el("span", { class: "ready-text", text: r.seen ? `${r.seen} of ${r.total} seen, ${r.right} right on the last try` : `${plural(r.total, "question")}, none answered yet` }))));
     }
@@ -127,10 +127,15 @@ const start = (bank) => {
     for (const p of $$("[data-recommend]")) {
       p.hidden = !domain || !questions.length;
       if (!domain) continue;
-      const parts = [el("span", { text: "Practise next: " }), el("strong", { text: domain.name }), el("span", { text: `, ${domain.weight}% of the exam. ` })];
+      const parts = [el("span", { text: "Practise next: " }), el("strong", { text: domain.name }), el("span", { text: domain.weight ? `, ${domain.weight}% of the exam. ` : ". " })];
       // On the practice page it starts a session; elsewhere the card's own button leads there.
-      if ($("[data-practice]")) parts.push(el("button", { type: "button", class: "linkish", "data-practise-domain": domain.id, text: "Practise this domain" }));
+      if ($("[data-practice]")) parts.push(el("button", { type: "button", class: "linkish", "data-practise": `domain:${domain.id}`, text: "Practise this domain" }));
       p.replaceChildren(...parts);
+    }
+    // The end of a lesson: how its own questions stand.
+    for (const p of $$("[data-lesson-line]")) {
+      const t = tally(pool, st);
+      p.textContent = t.seen ? `You know ${t.known} of ${t.total}.${t.due ? ` ${t.due} due for review.` : ""}` : `${plural(t.total, "question")} to practise. None answered yet.`;
     }
     // Days practised: a square a day, filled when it has answers, and the run in words.
     const days = activity(events);
@@ -189,7 +194,7 @@ const start = (bank) => {
     }
     const more = el("div", { class: "explain" });
     if (q.trap) more.append(el("p", { class: "callout trap" }, el("strong", { text: "Exam trap: " }), el("span", { html: q.trap })));
-    if (q.apiDrift) more.append(el("p", { class: "callout note" }, el("strong", { text: "API drift: " }), el("span", { html: q.apiDrift })));
+    if (q.apiDrift) more.append(el("p", { class: "callout note" }, el("strong", { text: "Today: " }), el("span", { html: q.apiDrift })));
     if (q.lessonUrl) more.append(el("p", { class: "explain-read" }, el("span", { text: "Read: " }), el("a", { href: q.lessonUrl, text: q.lessonLabel })));
     for (const s of q.sources)
       more.append(el("p", { class: "source" }, el("span", { text: "Source: " }), el("a", { href: s.url, rel: "noopener noreferrer", text: new URL(s.url).hostname + new URL(s.url).pathname }), s.quote ? el("q", { text: s.quote }) : null));
@@ -232,14 +237,13 @@ const start = (bank) => {
       root.classList.toggle("in-session", on);
       if (on) window.scrollTo(0, 0);
     };
-    const begin = (scope = $("[data-scope]", root).value) => {
-      settings = { scope, count: Number($("[data-count] input:checked", root).value), dueOnly: $("[data-due-only]", root).checked };
+    const begin = ({ scope = $("[data-scope]", root).value, kind = $("[data-kind]", root).value, count = Number($("[data-count] input:checked", root).value) } = {}) => {
+      settings = { scope, kind, count };
       const st = states();
-      const filter = (q) => !scope || q.domain === scope || q.task === scope;
-      const set = practiceSet(reviewPool(questions, st), st, { count: settings.count, dueOnly: settings.dueOnly, filter });
+      const set = practiceSet(reviewPool(questions, st), st, { count, kind, filter: (q) => inScope(scope, q) });
       card.hidden = false;
       if (!set.length) {
-        card.replaceChildren(el("p", { class: "session-empty", text: settings.dueOnly ? "Nothing is due here right now. Untick “Only questions that are due” to practise anyway." : "No questions match." }));
+        card.replaceChildren(el("p", { class: "session-empty", text: { due: "Nothing is due for review here right now.", missed: "Nothing missed here: you got each one right on the last try.", new: "You have seen every question here." }[kind] ?? "No questions match." }));
         return;
       }
       focusMode(true);
@@ -262,7 +266,7 @@ const start = (bank) => {
         missed ? el("p", { text: `${missed === 1 ? "The one you missed comes" : `The ${missed} you missed come`} back tomorrow.` }) : el("p", { text: "Nothing missed. Each of these comes back later than last time." }),
         el("p", { class: "due-line", "data-due-line": true }),
         el("div", { class: "run-row" }, el("button", { type: "button", "data-again": true, "data-main": true, text: "Practise again" }), el("button", { type: "button", class: "secondary", "data-leave": true, text: "Back to the overview" })));
-      $("[data-again]", card).addEventListener("click", () => begin(settings.scope));
+      $("[data-again]", card).addEventListener("click", () => begin(settings));
       $("[data-leave]", card).addEventListener("click", leave);
       summary();
       card.focus();
@@ -308,11 +312,16 @@ const start = (bank) => {
     };
     $("[data-start]", root).addEventListener("click", () => begin());
     root.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-practise-domain]");
+      const b = e.target.closest("[data-practise]");
       if (!b) return;
-      $("[data-scope]", root).value = b.dataset.practiseDomain;
-      begin(b.dataset.practiseDomain);
+      $("[data-scope]", root).value = b.dataset.practise;
+      begin();
     });
+    // A link from a lesson or the course map sets the page, and may start the session at once.
+    const asked = readPracticeQuery(location.search);
+    if (asked.scope) $("[data-scope]", root).value = asked.scope;
+    if (asked.kind !== "mixed") $("[data-kind]", root).value = asked.kind;
+    if (asked.go) begin({ ...asked, count: asked.count ?? undefined });
     questionKeys(card);
   };
 

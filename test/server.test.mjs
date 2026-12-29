@@ -324,17 +324,20 @@ test('the practice page carries the rendered bank, the answers on this machine, 
   const page = await (await get('/practice')).text();
   assert.match(page, /<h1>Practice questions<\/h1>/);
   assert.match(page, /<script type="module" src="\/assets\/practice\.js"><\/script>/);
-  assert.match(page, /<option value="d1">Tool design \(60% of the exam\)<\/option>/);
+  assert.match(page, /<option value="domain:d1">Tool design \(60% of the exam\)<\/option>/);
   assert.match(page, /<a href="\/mock\/mock-b">Mock exam B<\/a>/);
   const bank = bankOf(page);
   assert.equal(bank.slug, 'demo');
   assert.equal(bank.save, '/reviews');
   assert.deepEqual(bank.events.map(e => e.eid), ['e-00000001']);
   assert.equal(bank.questions.length, 16);
+  assert.equal(bank.pace, 90, '20 questions in 30 minutes');
+  assert.deepEqual(bank.modules.map(m => [m.id, m.lessons.map(l => l.path)]), [['1', ['docs/10-tool-design.md']], ['2', ['docs/20-shell-scripts.md']]]);
   const q = bank.questions.find(x => x.id === 'd1-additional-properties');
   assert.match(q.stem, /<code>city<\/code>/);
   assert.equal(q.lessonUrl, '/read/docs/10-tool-design.md#strict-input-schemas');
   assert.equal(q.lessonLabel, '10: Tool definitions');
+  assert.deepEqual([q.lesson, q.module], ['docs/10-tool-design.md', '1']);
   assert.match(q.options[2].html, /<code>&quot;additionalProperties&quot;: false<\/code>|<code>"additionalProperties": false<\/code>/);
   assert.equal(bank.scenarios['weather-bot'].url, '/read/questions/scenarios/weather-bot.md');
   assert.match(bank.scenarios['weather-bot'].html, /get_current_conditions/);
@@ -390,8 +393,43 @@ test('the dashboard counts what is due without carrying the question text', asyn
   const { html } = await open(t);
   assert.match(html, /<section class="practice-summary" data-practice-summary/);
   const bank = bankOf(html);
-  assert.deepEqual(Object.keys(bank.questions[0]).sort(), ['domain', 'hash', 'id', 'pool']);
+  assert.deepEqual(Object.keys(bank.questions[0]).sort(), ['domain', 'hash', 'id', 'lesson', 'module', 'pool', 'task']);
   assert.match(html, /<script type="module" src="\/assets\/practice\.js"><\/script>/);
+});
+
+test('a lesson ends with its own questions, and the practice page opens on what a link asks for', async t => {
+  const { get } = await open(t);
+  const lesson = await (await get('/read/docs/20-shell-scripts.md')).text();
+  assert.match(lesson, /<section class="lesson-practice"/);
+  assert.match(lesson, /href="\/practice\?lesson=docs%2F20-shell-scripts\.md&amp;count=3&amp;go=1"/);
+  assert.match(lesson, /<script type="module" src="\/assets\/practice\.js"><\/script>/);
+  const bank = bankOf(lesson);
+  assert.ok(bank.questions.length >= 3 && bank.questions.every(q => q.lesson === 'docs/20-shell-scripts.md'));
+  assert.equal(bank.questions[0].stem, undefined, 'no question text on a lesson');
+  assert.match(await (await get('/practice?lesson=docs%2F20-shell-scripts.md&count=3&go=1')).text(), /<h1>Practice questions<\/h1>/);
+  assert.equal((await get('/practices')).status, 404);
+  // A page without questions of its own has neither the section nor the script.
+  const drill = await (await get('/read/docs/81-cheat-sheet.md')).text();
+  assert.doesNotMatch(drill, /lesson-practice|practice\.js/);
+});
+
+test('a hands-on exam without weights or a pass mark can still have practice questions', async t => {
+  const root = await demoCourse(t);
+  const file = join(root, 'course.yaml');
+  const manifest = await readFile(file, 'utf8');
+  await writeFile(file, manifest
+    .replace(/^ {2}questions: 20.*\n/m, '')
+    .replace(/^ {2}passing:.*\n(?: {4}.*\n)*/m, '')
+    .replace(/^ {4}weight: .*\n/gm, '')
+    .replace(/^ {2}- (?:id: mock-b|\{id: mock-b).*\n(?: {4}.*\n)*/m, '')
+    .replace(/, mock-b\]/, ']'));
+  const app = await startStudy({ root, port: 0, file: '/dev/null', reviews: '/dev/null' });
+  t.after(() => app.close());
+  const page = await (await fetch(`${app.origin}/practice`, { headers: { cookie: WELCOME } })).text();
+  assert.match(page, /<option value="domain:d1">Tool design<\/option>/);
+  assert.doesNotMatch(page, /null%|undefined|NaN|pass mark/);
+  assert.equal(bankOf(page).pace, null);
+  assert.equal(bankOf(page).exam.questions, null);
 });
 
 test('the public copy practises in the browser only: pages yes, posting answers no', async t => {

@@ -2,6 +2,7 @@
 // dashboard's practice summary. The server renders each question's text once, sanitised like a lesson,
 // and hands the browser a JSON block; /assets/practice.js runs the session there, so practice also
 // works on the read-only public copy and on a phone.
+import { practiceHref } from "./public/practice.mjs";
 import { escape, runConsole } from "./views.mjs";
 
 /** JSON inside <script type="application/json">: never executed, and `<` can't close the tag. */
@@ -19,17 +20,22 @@ export const bankData = (config, bank, catalog, { events = [], save = null, item
     return catalog.pages.get(path)?.title ?? path;
   };
   const list = items ?? [...bank.questions.values()];
+  const place = lessonPlaces(config, catalog);
   return {
     slug: config.slug,
-    exam: { code: config.exam.code, name: config.exam.name, passing: config.exam.passing, minutes: config.exam.minutes, questions: config.exam.questions },
+    exam: { code: config.exam.code, name: config.exam.name, passing: config.exam.passing, minutes: config.exam.minutes, questions: config.exam.questions ?? null },
+    // Seconds the exam gives a question, or null for a hands-on exam, which asks none.
+    pace: config.exam.questions ? Math.round((config.exam.minutes * 60) / config.exam.questions) : null,
     domains: config.domains.map((d) => ({ id: d.id, name: d.name, weight: d.weight })),
     tasks: Object.fromEntries([...config.tasks.values()].map((t) => [t.id, t.text])),
+    // The modules whose lessons have questions, in course order, for choosing where to practise.
+    modules: practiceModules(config, catalog, list),
     scenarios: Object.fromEntries(
       [...bank.scenarios.values()].map((s) => [s.id, { title: s.title, url: catalog.link(s.path), html: catalog.pages.has(s.path) ? catalog.render(s.path) : "" }]),
     ),
     questions: list.map((q) => ({
       id: q.id, hash: q.hash, domain: q.domain, task: q.task, scenario: q.scenario, pool: q.pool,
-      type: q.type, select: q.select,
+      type: q.type, select: q.select, lesson: lessonOf(q), module: place.get(lessonOf(q)) ?? null,
       stem: html(q.stem),
       options: q.options.map((o) => ({ id: o.id, html: html(o.text, true), correct: o.correct, why: html(o.why, true) })),
       sources: q.sources.map((s) => ({ url: s.url, quote: s.quote })),
@@ -43,16 +49,40 @@ export const bankData = (config, bank, catalog, { events = [], save = null, item
   };
 };
 
+/** The page that teaches a question, without its section: docs/10-x.md, or null. */
+const lessonOf = (q) => q.lesson?.split("#")[0] ?? null;
+
+/** Lesson path → module id, for every lesson in the syllabus. */
+const lessonPlaces = (config, catalog) => {
+  const pathOf = new Map([...catalog.pages.keys()].map((path) => [/^docs\/(\d\d)-[^/]+\.md$/.exec(path)?.[1], path]));
+  return new Map(config.modules.flatMap((m) => m.docs.map((d) => [pathOf.get(d), String(m.id)])).filter(([path]) => path));
+};
+
+const practiceModules = (config, catalog, list) => {
+  const asked = new Set(list.map(lessonOf));
+  const place = lessonPlaces(config, catalog);
+  return config.modules
+    .map((m) => ({
+      id: String(m.id),
+      title: m.title,
+      lessons: [...place].filter(([path, id]) => id === String(m.id) && asked.has(path)).map(([path]) => ({ path, title: catalog.pages.get(path).title, url: catalog.link(path) })),
+    }))
+    .filter((m) => m.lessons.length);
+};
+
 const crumb = `<nav class="crumb" aria-label="Breadcrumb"><ol><li><a href="/">Study guide</a></li></ol></nav>`;
 const noscript = `<noscript><p class="notice">Practice runs in your browser and needs JavaScript. In a terminal, <code>bin/course quiz</code> does the same.</p></noscript>`;
 
 // The key under every readiness bar: each state has its own fill, and the notch is the pass mark.
 const readyKey = (passing) =>
-  `<p class="ready-key"><span class="key right">right on the last try</span><span class="key wrong">missed</span><span class="key unseen">not seen yet</span><span class="key notch">pass mark, ${Math.round(passing.raw * 100)}%</span></p>`;
+  `<p class="ready-key"><span class="key right">right on the last try</span><span class="key wrong">missed</span><span class="key unseen">not seen yet</span>${passing?.raw ? `<span class="key notch">pass mark, ${Math.round(passing.raw * 100)}%</span>` : ""}</p>`;
 
 export const practicePage = (course, config, data, { readOnly = false } = {}) => {
-  const domains = config.domains.map((d) => `<option value="${escape(d.id)}">${escape(d.name)} (${d.weight}% of the exam)</option>`).join("");
-  const tasks = [...config.tasks.values()].map((t) => `<option value="${escape(t.id)}">${escape(t.id)} ${escape(t.text)}</option>`).join("");
+  const domains = config.domains.map((d) => `<option value="domain:${escape(d.id)}">${escape(d.name)}${d.weight ? ` (${d.weight}% of the exam)` : ""}</option>`).join("");
+  const tasks = [...config.tasks.values()].map((t) => `<option value="task:${escape(t.id)}">${escape(t.id)} ${escape(t.text)}</option>`).join("");
+  const lessons = data.modules
+    .map((m) => `<optgroup label="Module ${escape(m.id)}: ${escape(m.title)}"><option value="module:${escape(m.id)}">All of module ${escape(m.id)}</option>${m.lessons.map((l) => `<option value="lesson:${escape(l.path)}">${escape(l.title)}</option>`).join("")}</optgroup>`)
+    .join("");
   const mocks = config.mocks.filter((m) => m.kind === "questions");
   const where = readOnly ? "in this browser" : "in this browser and in your answer log on this machine";
   const counts = [5, 10, 20].map((n) => `<label><input type="radio" name="count" value="${n}"${n === 10 ? " checked" : ""}><span>${n}</span></label>`).join("");
@@ -64,9 +94,9 @@ export const practicePage = (course, config, data, { readOnly = false } = {}) =>
       <section class="practice-setup" data-setup aria-labelledby="setup-title"><h2 id="setup-title">Start a session</h2>
         <p class="due-line" data-due-line></p>
         <div class="setup-fields">
-          <label class="field">Questions from <select data-scope><option value="">All domains, mixed</option><optgroup label="Domains">${domains}</optgroup><optgroup label="Task statements">${tasks}</optgroup></select></label>
+          <label class="field">Questions from <select data-scope><option value="">All domains, mixed</option><optgroup label="Domains">${domains}</optgroup>${lessons}<optgroup label="Task statements">${tasks}</optgroup></select></label>
           <fieldset class="seg" data-count><legend>How many</legend><div class="seg-row">${counts}</div></fieldset>
-          <label class="check"><input type="checkbox" data-due-only> Only questions that are due</label>
+          <label class="field">Which ones <select data-kind><option value="mixed">Due first, then new</option><option value="due">Due for review</option><option value="missed">Missed or guessed</option><option value="new">Not seen yet</option></select></label>
         </div>
         <p class="run-row"><button type="button" data-start>Start practising</button></p>
         <p class="recommend" data-recommend hidden></p></section>
@@ -133,13 +163,17 @@ export const mockPage = (course, config, mock, form, data, { readOnly = false, p
 </div>`;
 };
 
-/** What the dashboard needs to count what is due: ids, wording hashes and domains, no text. */
-export const bankSummary = (config, bank, { events = [], save = null } = {}) => {
+/**
+ * What a page needs to count what is due: ids, wording hashes and places, no text. With `only`, just
+ * the questions it accepts, such as one lesson's.
+ */
+export const bankSummary = (config, bank, catalog, { events = [], save = null, only = () => true } = {}) => {
+  const place = lessonPlaces(config, catalog);
   return {
     slug: config.slug,
     exam: { passing: config.exam.passing },
     domains: config.domains.map((d) => ({ id: d.id, name: d.name, weight: d.weight })),
-    questions: [...bank.questions.values()].map((q) => ({ id: q.id, hash: q.hash, domain: q.domain, pool: q.pool })),
+    questions: [...bank.questions.values()].filter(only).map((q) => ({ id: q.id, hash: q.hash, domain: q.domain, task: q.task, pool: q.pool, lesson: lessonOf(q), module: place.get(lessonOf(q)) ?? null })),
     events,
     save,
   };
@@ -153,5 +187,18 @@ export const practiceSummary = (data) => {
     <p class="streak" data-streak hidden></p>
     <p class="recommend" data-recommend hidden></p>
     <p class="run-row"><a class="button secondary" href="/practice">Practise</a></p>
+    ${jsonScript("bank", data)}</section>`;
+};
+
+/**
+ * The end of a lesson: how its own questions stand, and a button that starts a session of them. The
+ * counts are filled in by practice.js; "" when the lesson has no practice questions.
+ */
+export const lessonPractice = (data, lesson) => {
+  const total = data.questions.filter((q) => q.pool === "practice").length;
+  if (!total) return "";
+  return `<section class="lesson-practice" data-lesson-practice aria-labelledby="lesson-practice-title"><h2 id="lesson-practice-title">Questions on this lesson</h2>
+    <p class="lesson-practice-line" data-lesson-line>${total === 1 ? "1 question" : `${total} questions`} to practise.</p>
+    <p class="run-row"><a class="button" href="${escape(practiceHref({ scope: `lesson:${lesson}`, count: Math.min(total, 10), go: true }))}">Practise this lesson</a></p>
     ${jsonScript("bank", data)}</section>`;
 };

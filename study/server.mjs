@@ -10,7 +10,7 @@ import { assembleForms } from "../lib/mockform.mjs";
 import { parseBank } from "../lib/questions.mjs";
 import { addReviews, readReviews, reviewsFile } from "../lib/reviews.mjs";
 import { validEvent } from "./public/practice.mjs";
-import { bankData, bankSummary, mockPage, practicePage, practiceSummary } from "./practice-views.mjs";
+import { bankData, bankSummary, lessonPractice, mockPage, practicePage, practiceSummary } from "./practice-views.mjs";
 import { mergeRecords, progressFile, progressSnapshot, readProgress } from "../lib/progress.mjs";
 import { layout, indexCourse, reader, dashboard, welcome, notFound, statusPlate, ministrip, recordLine, taskStates, targetMinutes, taskOf } from "./views.mjs";
 import { createRunner } from "./runner.mjs";
@@ -44,6 +44,7 @@ const font = (file, family = "atkinson-hyperlegible-") => {
 };
 const assets = new Map([
   ["/assets/study.css", ["text/css", "./public/study.css"]],
+  ["/assets/practice.css", ["text/css", "./public/practice.css"]],
   ["/assets/study.js", ["text/javascript", "./public/study.js"]],
   ["/assets/search.mjs", ["text/javascript", "./public/search.mjs"]],
   ["/assets/practice.js", ["text/javascript", "./public/practice.js"]],
@@ -233,7 +234,7 @@ export const startStudy = async ({
       }
       if (req.method === "GET" && (url === "/" || url === "/dashboard")) {
         const view = await progressView();
-        const practice = course.practice ? practiceSummary(bankSummary(config, bank, { events: await answers(), save })) : "";
+        const practice = course.practice ? practiceSummary(bankSummary(config, bank, catalog, { events: await answers(), save })) : "";
         return send(
           200,
           "text/html",
@@ -249,7 +250,8 @@ export const startStudy = async ({
           }),
         );
       }
-      if (req.method === "GET" && url === "/practice" && course.practice) {
+      // A link may set the page to a lesson, a domain or a kind (practiceHref); the browser reads that.
+      if (req.method === "GET" && /^\/practice(\?|$)/.test(url) && course.practice) {
         const view = await progressView();
         const data = bankData(config, bank, catalog, { events: await answers(), save });
         return send(200, "text/html", layout("Practice questions", practicePage(course, config, data, { readOnly }), {
@@ -301,15 +303,20 @@ export const startStudy = async ({
         const mock = config.mocks.find((m) => m.id === here);
         if (here) targets.set(here, targetMinutes(html, { ...page.meta, ...(mock?.minutes ? { minutes: mock.minutes } : {}) }));
         const solution = here ? solutionListing(here) : undefined;
+        // A lesson ends with its own questions.
+        const own = (q) => q.lesson?.split("#")[0] === path;
+        const asks = course.practice && page.path.startsWith("docs/") && [...bank.questions.values()].some((q) => own(q) && q.pool === "practice");
+        const practice = asks ? lessonPractice(bankSummary(config, bank, catalog, { events: await answers(), save, only: own }), path) : "";
         const body = reader(course, page, html, view, {
           can,
+          practice,
           minutes: here ? targets.get(here) : null,
           solution,
         });
         return send(
           200,
           "text/html",
-          layout(page.title, body, { source, csrf, page: path, course, view, here, extras, environment }),
+          layout(page.title, body, { source, csrf, page: path, course, view, here, extras, environment, scripts: asks ? ["/assets/practice.js"] : [] }),
         );
       }
       if (req.method === "POST" && url.startsWith("/run/")) {

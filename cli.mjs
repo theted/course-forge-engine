@@ -21,8 +21,8 @@ Learning
   check ID... | all      grade drills (or a drills mock) and record passes
   reset ID --yes         delete work/ID and start the drill over (your progress record stays)
   reset all --yes        also undo what every drill built on the machine (drills/fixtures/reset.sh)
-  quiz [DOMAIN|TASK]     practice questions: due ones first, mixed across domains
-       [--due] [--n N]   only what is due; how many (default 10)
+  quiz [DOMAIN|TASK|LESSON]  practice questions: due ones first, mixed across domains
+       [--due|--missed|--new] [--n N]   only one kind; how many (default 10)
   mock ID                a timed mock exam from the held-out questions; a pass is recorded
   reviews [status]       answers so far, what is due, and readiness per exam domain
   reviews export [FILE]  your answers as JSON      reviews import FILE   merge answers from the study app

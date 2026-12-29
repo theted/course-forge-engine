@@ -299,7 +299,7 @@ export const layout = (
 <script src="/assets/theme.js"></script>
 <link rel="preload" href="/assets/fonts/next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/display.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/study.css">
+<link rel="stylesheet" href="/assets/study.css"><link rel="stylesheet" href="/assets/practice.css">
 <script type="module" src="/assets/study.js"></script>${scripts.map((s) => `<script type="module" src="${escape(s)}"></script>`).join("")}</head><body data-page="${escape(page)}" data-ns="${escape(course?.slug ?? "course")}" data-env-default="${escape(environment)}"${home ? ' class="home"' : ""}>
 <a class="skip" href="#content">Skip to content</a>
 <header class="site"><div class="bar"><a class="brand" href="/"><span class="brand-code">${escape(code)}</span> <span class="brand-name">study guide</span></a>${chrome}</div></header>
@@ -655,7 +655,7 @@ const drillFacts = (course, id, meta, minutes) => {
   return chips.length ? `<p class="drill-facts">${chips.join("")}</p>` : "";
 };
 
-export const reader = (course, page, rendered, view, { can = () => false, minutes = null, solution } = {}) => {
+export const reader = (course, page, rendered, view, { can = () => false, minutes = null, solution, practice = "" } = {}) => {
   const id = taskOf(course, page.path) ?? undefined;
   const solutionPath = id && !isMock(id) ? `drills/solutions/${id}` : null;
   const lesson = /^docs\/(\d\d)-[^/]+\.md$/.exec(page.path)?.[1];
@@ -772,9 +772,9 @@ export const reader = (course, page, rendered, view, { can = () => false, minute
   const lessonEnd = lesson
     ? `<section class="lesson-end" aria-label="After this lesson"><label class="read-toggle" hidden><input type="checkbox" class="vh" data-read-toggle="${escape(lessonPath)}">${mark("round", ` data-lesson="${escape(lessonPath)}"`)}I've read this lesson</label>
     <p class="muted">Read marks are saved in this browser only. Drills record your real progress.</p>
-    ${
+    ${practice}${
       mod?.core.length
-        ? `<h2>Practise it</h2><ul class="tasks">${moduleTasks(mod)
+        ? `<h2>Drills for this module</h2><ul class="tasks">${moduleTasks(mod)
             .map((t) => taskItem(course, view, t))
             .join("")}</ul>`
         : ""
