@@ -312,7 +312,7 @@ const start = (bank) => {
     const all = t.known === t.total && !t.due;
     put($("[data-lesson-go]", box), 
       t.due && t.seen ? link({ kind: "due" }, "button", t.due === 1 ? "Review the one that is due" : `Review the ${t.due} that are due`) : link({}, all ? "button secondary" : "button", !t.seen ? (t.total === 1 ? "Try its question" : `Try ${count === t.total ? `its ${count}` : count} questions`) : all ? "Practise them again" : "Practise this lesson"),
-      t.due && t.seen && t.due < t.total ? link({}, "button secondary", "Practise all of the lesson") : null,
+      t.due && t.seen && t.due < t.total ? link({}, "button secondary", "Practise this lesson") : null,
     );
   };
 

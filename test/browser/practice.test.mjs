@@ -273,7 +273,7 @@ test('the dashboard card and the end of a lesson say what is due and start it', 
   assert.equal(await page.getAttribute('[data-card-next] a.button', 'href'), '/practice?kind=due&count=10&go=1');
   await page.goto(new URL('/read/docs/20-shell-scripts.md', page.url()).href);
   assert.equal(await page.textContent('.lesson-practice-line'), 'You know 2 of 3. 2 reviews are due.');
-  assert.deepEqual(await page.$$eval('.lesson-practice a', links => links.map(a => a.textContent)), ['Review the 2 that are due', 'Practise all of the lesson']);
+  assert.deepEqual(await page.$$eval('.lesson-practice a', links => links.map(a => a.textContent)), ['Review the 2 that are due', 'Practise this lesson']);
   await page.click('.lesson-practice a.button');
   await page.waitForSelector('[data-live] .option');
   assert.equal(await page.textContent('.session-pos'), 'Question 1 of 2');
