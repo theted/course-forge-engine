@@ -1051,28 +1051,255 @@ li.plain {
   background: var(--accent);
 }
 
-/* ---------- Home: where you stand ---------- */
-.hero {
-  position: relative;
-  isolation: isolate;
+/* ---------- Home: today ---------- */
+/* What to do today, in the order a day goes: review, read, drill. The first step still open is the
+   one loud thing on the page; the others wait as plain lines, and a finished one is ticked. */
+.today .issue {
+  margin: 0 0 1.5rem;
 }
-.hero-top {
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 2.5rem clamp(2rem, 5vw, 4.5rem);
+  margin: 0.4rem 0 1rem;
+  align-items: start;
+}
+.cols.one {
+  grid-template-columns: minmax(0, var(--measure));
+}
+.today-kicker {
+  margin: 0;
+  font: 700 1rem/1.4 var(--sans);
+  letter-spacing: 0;
+  color: var(--accent);
+}
+.today-date {
+  margin-left: 0.5em;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.today-date:empty {
+  display: none;
+}
+.plan {
+  list-style: none;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+/* study.js completes the steps from what this browser knows. Until it has, the list keeps its
+   room but isn't shown, so no step changes in view; if the script never runs, it shows anyway. */
+.js .plan:not(.ready) {
+  visibility: hidden;
+  animation: show-late 0s 1.5s forwards;
+}
+@keyframes show-late {
+  to {
+    visibility: visible;
+  }
+}
+.plan-step {
+  display: grid;
+  grid-template-columns: 6.6rem minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: baseline;
+  padding: 0.8rem 0 0.85rem;
+  border-bottom: 1px solid var(--rule);
+}
+.plan-label {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.plan-label .mark {
+  margin-right: 0.6rem;
+}
+.plan-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.plan-title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.plan-title a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+}
+.plan-title .id {
+  margin-right: 0.15em;
+}
+.plan-note,
+.plan .drill-facts {
+  margin: 0.15rem 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.plan-go {
+  display: none;
+}
+.plan-step:is(.is-done, .is-idle) .plan-title {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.plan-step.is-done .plan-label {
+  color: var(--pass);
+}
+/* The step to do now, highlighted as in a workbook. */
+.plan-step.is-now {
+  padding: 1.15rem 0 1.5rem;
+}
+.plan-step.is-now .plan-label {
+  color: var(--accent);
+}
+.plan-step.is-now .plan-title {
+  margin: 0 0 0.65rem;
+  font: 640 clamp(1.75rem, 1.2rem + 2vw, 2.6rem) / 1.14 var(--display);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.plan-step.is-now .plan-title a {
+  background: linear-gradient(transparent 58%, var(--hl-wash) 58% 86%, var(--hl-line) 86% 93%, transparent 93%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.plan-step.is-now .plan-title a:hover {
+  text-decoration: none;
+  background: linear-gradient(transparent 8%, var(--hl-wash) 8% 86%, var(--hl-line) 86% 93%, transparent 93%);
+}
+.plan-step.is-now .plan-title .id {
+  font-weight: 500;
+}
+.plan-step.is-now :is(.plan-note, .drill-facts) {
+  font-size: 0.97rem;
+}
+.plan-step.is-now .plan-go {
+  display: flex;
+  margin-top: 1.15rem;
+}
+.plan code {
+  font-size: 0.88em;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  padding: 0.06em 0.3em;
+  border-radius: var(--r-s);
+}
+.plan-done {
+  margin: 1rem 0 0;
+  font-weight: 650;
+  color: var(--pass);
+}
+.resume {
+  margin: 1.1rem 0 0;
+  color: var(--ink-2);
+}
+
+/* Beside the plan: the days left, how ready you are, and anything half done. */
+.side {
+  display: grid;
+  gap: 1.8rem;
+}
+.side section {
+  padding-top: 1rem;
+  border-top: 2px solid var(--rule-strong);
+}
+.side h2 {
+  margin: 0 0 0.5rem;
+  font: 700 1.02rem/1.3 var(--sans);
+  letter-spacing: 0;
+}
+.side p {
+  margin: 0.4rem 0;
+}
+/* The exam date: a figure once it is set, a question until then. */
+.exam-day {
+  display: grid;
+  justify-items: start;
+  gap: 0.15rem;
+}
+.exam-count {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.side .exam-count {
+  margin: 0;
+}
+.exam-num {
+  font: 640 2.5rem/1 var(--display);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.exam-words {
+  max-width: 12rem;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.exam-set {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.exam-set input {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  padding: 0.2rem 0.45rem;
+}
+.exam-day.set .exam-set input:not(:hover, :focus) {
+  margin-left: -0.45rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+.toolbox {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  columns: 2 11rem;
+  column-gap: 1.5rem;
+}
+.toolbox li {
+  padding: 0.15rem 0;
+  break-inside: avoid;
+}
+
+/* ---------- Home: the course ---------- */
+/* Where you stand: the share passed, the course line, then the map of modules. */
+.course {
+  margin-top: 3.8rem;
+  /* The map's columns, shared by its heads and every row: number, title, lessons, drills, the
+     questions you know (when the course has questions), the module's drawing, the fold's arrow. */
+  --map-cols: 2.4rem minmax(11rem, 1.3fr) 7.5rem 8rem 2rem 1.1rem;
+  --map-areas: "num title read drills art fold";
+}
+.course.asks {
+  --map-cols: 2.4rem minmax(11rem, 1.3fr) 7.5rem 8rem minmax(11rem, 1fr) 2rem 1.1rem;
+  --map-areas: "num title read drills know art fold";
+}
+.course-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 1rem 1.4rem;
 }
-.hero h1 {
+.course-head h2 {
   margin: 0;
   font-size: clamp(1.4rem, 1.1rem + 1.3vw, 1.95rem);
   line-height: 1.15;
 }
-.pace {
+.pace,
+.course-intro {
   margin: 0.3rem 0 0;
   color: var(--ink-2);
 }
-.hero .issue {
-  margin: 0.7rem 0 0;
+.map-all {
+  align-self: end;
 }
 
 /* The share of core tasks passed: solid for passes, hatched for partial passes. */
@@ -1120,49 +1347,6 @@ li.plain {
 .ring-pct {
   font-size: 0.62em;
   margin-left: 0.05em;
-  color: var(--ink-2);
-}
-
-/* The exam date: a figure once it is set, a question until then. */
-.exam-day {
-  display: grid;
-  justify-items: end;
-  gap: 0.15rem;
-  text-align: right;
-}
-.exam-count {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  margin: 0;
-}
-.exam-num {
-  font: 640 2.5rem/1 var(--display);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-.exam-words {
-  max-width: 11.5rem;
-  font-size: 0.9rem;
-  line-height: 1.3;
-  text-align: left;
-  color: var(--ink-2);
-}
-.exam-set {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 0.9rem;
-  color: var(--ink-2);
-}
-.exam-set input {
-  font-family: var(--mono);
-  font-size: 0.82rem;
-  padding: 0.2rem 0.45rem;
-}
-.exam-day.set .exam-set input:not(:hover, :focus) {
-  border-color: transparent;
-  background: transparent;
   color: var(--ink-2);
 }
 
@@ -1334,134 +1518,62 @@ li.plain {
   gap: 0.45rem;
 }
 
-/* ---------- Home: the next step, and the side column ---------- */
-.cols {
+/* The course map: a row a module, folded. Done, under way and still ahead each look their part:
+   a tick, the accent with the row open, a plain number. */
+.map-heads,
+.mod summary {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 2.5rem clamp(2rem, 5vw, 4.5rem);
-  margin: 3rem 0 1rem;
-  align-items: start;
+  grid-template-columns: var(--map-cols);
+  grid-template-areas: var(--map-areas);
+  column-gap: 1.2rem;
+  align-items: center;
 }
-.next-kicker {
-  margin: 0;
-  font: 700 1rem/1.4 var(--sans);
-  letter-spacing: 0;
-  color: var(--accent);
-}
-.next-kicker span {
-  font-weight: 400;
-  color: var(--ink-2);
-}
-/* The one loud thing on the page: the next task, highlighted as in a workbook. */
-.next-task {
-  margin: 0.35rem 0 0.8rem;
-  font: 640 clamp(1.8rem, 1.2rem + 2.2vw, 2.75rem) / 1.14 var(--display);
-  letter-spacing: -0.015em;
-  text-wrap: balance;
-}
-.next-task a {
-  color: var(--ink);
-  text-decoration: none;
-  background: linear-gradient(transparent 58%, var(--hl-wash) 58% 86%, var(--hl-line) 86% 93%, transparent 93%);
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-.next-task a:hover {
-  background: linear-gradient(transparent 8%, var(--hl-wash) 8% 86%, var(--hl-line) 86% 93%, transparent 93%);
-}
-.next-task .id {
-  margin-right: 0.15em;
-  font-weight: 500;
-}
-.next-up.done .next-task {
-  color: var(--pass);
-}
-.steps {
-  list-style: none;
-  padding: 0;
-  margin: 1.3rem 0 0;
-  border-top: 1px solid var(--rule);
-}
-.steps > li {
-  display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr);
-  gap: 1rem;
-  padding: 0.65rem 0;
-  border-bottom: 1px solid var(--rule);
-}
-.steps p {
-  margin: 0;
-}
-.step-label {
+.map-heads {
+  margin: 2.4rem 0 0;
+  padding-bottom: 0.45rem;
+  font-size: 0.82rem;
   font-weight: 700;
   color: var(--ink-2);
 }
-.next-up .run-row {
-  margin-top: 1.3rem;
+.map-heads span:nth-child(1) {
+  grid-column: num-start / title-end;
 }
-.next-up code,
-.hero code {
-  font-size: 0.88em;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  padding: 0.06em 0.3em;
-  border-radius: var(--r-s);
+.map-heads span:nth-child(2) {
+  grid-area: read;
 }
-.resume {
-  margin: 1.1rem 0 0;
-  color: var(--ink-2);
+.map-heads span:nth-child(3) {
+  grid-area: drills;
 }
-.side {
-  display: grid;
-  gap: 1.8rem;
-}
-.side section {
-  padding-top: 1rem;
-  border-top: 2px solid var(--rule-strong);
-}
-.side h2 {
-  margin: 0 0 0.5rem;
-  font: 700 1.02rem/1.3 var(--sans);
-  letter-spacing: 0;
-}
-.side p {
-  margin: 0.4rem 0;
-}
-.toolbox {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  columns: 2 11rem;
-  column-gap: 1.5rem;
-}
-.toolbox li {
-  padding: 0.15rem 0;
-  break-inside: avoid;
-}
-
-/* ---------- Home: course map ---------- */
-.course {
-  margin-top: 3.5rem;
-}
-.course h2 {
-  margin: 0;
-}
-.course-intro {
-  color: var(--ink-2);
-  margin: 0.4rem 0 1.3rem;
+.map-heads span:nth-child(4) {
+  grid-area: know;
 }
 .map {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 2px solid var(--ink);
+  border-top: 1.5px solid var(--ink);
 }
 .mod {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
-  gap: 0.8rem clamp(1.5rem, 4vw, 3.5rem);
-  padding: 1.35rem 0;
   border-bottom: 1px solid var(--rule);
+}
+.mod summary {
+  /* Room at the sides for the hover wash and the focus ring; the columns stay where they were. */
+  margin: 0 -0.6rem;
+  padding: 0.8rem 0.6rem;
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--r-s);
+  transition: background-color 0.15s;
+}
+.mod summary::-webkit-details-marker {
+  display: none;
+}
+.mod summary:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.mod summary:focus-visible {
+  outline-offset: -3px;
 }
 /* The module your next task is in carries the accent down its edge. */
 .mod.current::before {
@@ -1472,25 +1584,19 @@ li.plain {
   border-radius: 2px;
   background: var(--accent);
 }
-.mod:target {
+.map > li:target {
   background: linear-gradient(90deg, var(--accent-tint), transparent 70%);
 }
-.mod-head {
-  display: grid;
-  grid-template-columns: 2.6rem minmax(0, 1fr) auto;
-  gap: 0.1rem 0.6rem;
-  align-content: start;
-}
 .mod-num {
-  grid-row: span 2;
-  font: 640 1.75rem/1.15 var(--display);
+  grid-area: num;
+  font: 640 1.55rem/1 var(--display);
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
 .mod-num svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  margin-top: 0.15rem;
+  display: block;
+  width: 1.4rem;
+  height: 1.4rem;
   fill: none;
   stroke: currentColor;
   stroke-width: 2.2;
@@ -1504,27 +1610,65 @@ li.plain {
   color: var(--accent);
 }
 .mod h3 {
-  grid-column: 2;
-  margin: 0.15rem 0 0;
-  font-size: 1.1rem;
-}
-.mod-count {
-  grid-column: 2;
+  grid-area: title;
   margin: 0;
-  font-size: 0.86rem;
+  font-size: 1.08rem;
+  line-height: 1.3;
+}
+.mod-here {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font: 700 0.78rem/1.55 var(--sans);
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+.mod-fact {
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
-.mod.complete .mod-count {
+.mod-read {
+  grid-area: read;
+}
+.mod-drills {
+  grid-area: drills;
+}
+.mod.complete .mod-drills {
   color: var(--pass);
   font-weight: 650;
 }
+.mod-none {
+  color: var(--ink-2);
+}
+/* The questions of a module, against the pass mark: known is solid, missed is hatched, the notch
+   is what the exam asks. The figure keeps its width, so the bars line up down the page. */
+.mod-know {
+  grid-area: know;
+  display: grid;
+  grid-template-columns: minmax(3rem, 1fr) 4.6rem;
+  align-items: center;
+  gap: 0.8rem;
+}
+.mod-know > .know-text:only-of-type,
+.mod-know > .mod-none {
+  grid-column: 1 / -1;
+}
+.mod-know .meter,
+.know .meter {
+  margin: 0;
+}
+.mod-know .mod-word {
+  display: none;
+}
 /* One small line drawing a module (course.yaml: icon). */
 .mod-art {
-  grid-column: 3;
-  grid-row: 1 / span 2;
-  width: 2.1rem;
-  height: 2.1rem;
-  margin-top: 0.2rem;
+  grid-area: art;
+  width: 1.8rem;
+  height: 1.8rem;
   fill: none;
   stroke: var(--rule-strong);
   stroke-width: 1.5;
@@ -1534,16 +1678,104 @@ li.plain {
 .mod.complete .mod-art {
   stroke: var(--pass);
 }
+.mod-chevron {
+  grid-area: fold;
+  justify-self: center;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: -0.25rem;
+  border: solid var(--ink-2);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  transition:
+    rotate 0.2s var(--ease),
+    margin 0.2s var(--ease);
+}
+.mod details[open] .mod-chevron {
+  margin-top: 0.25rem;
+  rotate: -135deg;
+}
 .mod-body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.6rem clamp(1.5rem, 3vw, 3rem);
   align-items: start;
+  padding: 0.2rem 0 1.4rem 3.6rem;
   font-size: 0.96rem;
+}
+/* A lesson's own questions: how many you know, and a session of them one click away. */
+.know {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding-left: 0.75rem;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.know:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+}
+.know .meter {
+  width: 3.2rem;
+  height: 0.45rem;
+}
+.mod-practise {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin: 0.5rem 0 0;
+}
+.mod-practise .button {
+  padding: 0.3rem 0.85rem;
+  font-size: 0.93rem;
+}
+.mod-practise-note {
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.course-tools {
+  margin-top: 2.8rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--rule-strong);
+}
+.course-tools h2 {
+  margin: 0 0 0.5rem;
+  font: 700 1.02rem/1.3 var(--sans);
+  letter-spacing: 0;
+}
+.course-tools .toolbox {
+  columns: 4 11rem;
 }
 
 /* ---------- Home on narrower screens ---------- */
 @media (max-width: 68rem) {
+  .course,
+  .course.asks {
+    --map-cols: 2.2rem minmax(9rem, 1.2fr) 6.6rem 7.4rem 1.1rem;
+    --map-areas: "num title read drills fold";
+  }
+  .course.asks {
+    --map-cols: 2.2rem minmax(9rem, 1.2fr) 6.6rem 7.4rem minmax(8.5rem, 1fr) 1.1rem;
+    --map-areas: "num title read drills know fold";
+  }
+  .mod-art {
+    display: none;
+  }
+  .mod-body {
+    padding-left: 3.4rem;
+  }
+}
+@media (max-width: 56rem) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .mod-body {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1552,21 +1784,27 @@ li.plain {
     border-top: 1px dashed var(--rule);
   }
 }
-@media (max-width: 56rem) {
-  .cols,
-  .mod {
+@media (max-width: 46rem) {
+  .plan-step {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.15rem;
   }
-  .hero-top {
+  .plan-step.is-now .plan-label {
+    margin-bottom: 0.2rem;
+  }
+  /* The ring beside the headline; the sentences under both, at the full width. */
+  .course-head {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .exam-day {
-    grid-column: 1 / -1;
-    justify-items: start;
-    text-align: left;
+  .course-text {
+    display: contents;
   }
-}
-@media (max-width: 46rem) {
+  .course-text > p,
+  .map-all {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin-top: 0;
+  }
   .strip {
     gap: 0.35rem;
   }
@@ -1581,20 +1819,51 @@ li.plain {
   .group-title {
     display: none;
   }
-  .task {
+  /* A module's row stacks: its name, then what is read and passed, then the questions bar. */
+  .map-heads {
+    display: none;
+  }
+  .map {
+    margin-top: 1.6rem;
+  }
+  .course .mod summary {
+    grid-template-columns: 2rem auto minmax(0, 1fr) 1.1rem;
+    grid-template-areas:
+      "num title title fold"
+      ". read drills fold"
+      ". know know fold";
+    column-gap: 0.9rem;
+    row-gap: 0.15rem;
+    align-items: baseline;
+  }
+  .mod-num {
+    font-size: 1.35rem;
+  }
+  .mod-chevron {
+    align-self: center;
+  }
+  .mod-know {
+    margin-top: 0.2rem;
+    grid-template-columns: minmax(3rem, 1fr) auto;
+  }
+  .mod-know .mod-word {
+    display: inline;
+  }
+  .mod-body {
+    padding-left: 0;
+  }
+  .task,
+  .lesson {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .when {
+  .when,
+  .know {
     grid-column: 2;
     justify-self: start;
     padding-left: 0;
   }
   .task.is-next .when {
     margin-top: 0.15rem;
-  }
-  .steps > li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.15rem;
   }
   .exam-num {
     font-size: 2rem;
@@ -3266,28 +3535,16 @@ button[aria-busy="true"]::before {
     :root {
       interpolate-size: allow-keywords;
     }
-    .reading details::details-content {
+    /* A fold opens and closes at its own height: hints and solutions in a lesson, a module on
+       the course map. */
+    :is(.reading, .mod) details::details-content {
       block-size: 0;
       overflow: clip;
       transition:
         block-size 0.25s ease,
         content-visibility 0.25s allow-discrete;
     }
-    .reading details[open]::details-content {
-      block-size: auto;
-    }
-    /* The module list folds the same way above the page on narrow screens, once the page is
-       ready: study.js folds it on load, and that shouldn't animate. */
-    .module-nav::details-content {
-      block-size: 0;
-      overflow: clip;
-    }
-    html.ready .module-nav::details-content {
-      transition:
-        block-size 0.25s ease,
-        content-visibility 0.25s allow-discrete;
-    }
-    .module-nav[open]::details-content {
+    :is(.reading, .mod) details[open]::details-content {
       block-size: auto;
     }
   }

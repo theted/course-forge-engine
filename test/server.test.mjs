@@ -97,10 +97,20 @@ test('the dashboard shows the course map, the ring, the exam date and the next s
   // The ring counts core tasks only: the passed twin 03 isn't in it.
   assert.match(html, /class="ring" role="img" aria-label="25% of the core course passed"/);
   assert.match(html, /<div class="exam-day" data-exam data-left="3">/);
-  const next = dom.findOne(n => n.attribs?.class?.split(' ').includes('next-up'), parseDocument(html).children);
-  assert.match(dom.textContent(next), /Up next.*Write a script that checks its arguments/s);
-  assert.ok(dom.getElementsByTagName('a', next.children).some(a => a.attribs.href === '/read/drills/02-greet-script.md'));
+  // Today's plan: the next lesson to read, then the next core task without a record.
+  const step = kind => dom.findOne(n => n.attribs?.['data-step'] === kind, parseDocument(html).children);
+  assert.match(dom.textContent(step('drill')), /Drill.*Write a script that checks its arguments/s);
+  assert.ok(dom.getElementsByTagName('a', step('drill').children).some(a => a.attribs.href === '/read/drills/02-greet-script.md'));
+  assert.match(dom.textContent(step('read')), /Read.*20: Scripts that fail well.*module 2: Automate with the shell/s);
+  assert.ok('hidden' in step('review').attribs, 'the review step waits for the browser, which holds the answers');
   assert.match(html, /<li class="extra mod-extra" id="module-9">/);
+  // The course map: a folding row a module. The one the next task is in is open, a finished one rests.
+  const row = id => dom.findOne(n => n.attribs?.id === `module-${id}`, parseDocument(html).children);
+  const fold = id => dom.findOne(n => n.name === 'details', row(id).children);
+  assert.ok('open' in fold(2).attribs && !('open' in fold(1).attribs));
+  assert.match(row(1).attribs.class, /\bcomplete\b/);
+  assert.match(dom.textContent(row(2)).replace(/\s+/g, ' '), /Automate with the shell You are here.*0 of 1 passed.*3 questions.*Practise module 2/);
+  assert.ok(dom.getElementsByTagName('a', row(2).children).some(a => a.attribs.href === '/practice?module=2&go=1'));
   assert.match(html, /brand-code">DEMO-01/);
   assert.doesNotMatch(html, /EX188|ex188|podman/i);
 });

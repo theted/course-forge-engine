@@ -1,4 +1,4 @@
-
+import { activity, mergeEvents, practiceHref, reviewPool, reviewState, tally, tallyBy } from "/assets/practice.mjs";
 import { scoreRecord, tokens } from "/assets/search.mjs";
 
 const byId = (id) => document.getElementById(id);
@@ -39,6 +39,15 @@ let pill = null,
   ticker = null;
 
 
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const parsed = (key, fallback) => {
+  try {
+    return JSON.parse(storage.get(key) ?? "null") ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 // Remember the last page read; offer it on the home page. Only links the server
 // rendered into the finder are used, so a stored value cannot create a link.
 const lastPage = () => {
@@ -52,22 +61,21 @@ const lastPage = () => {
   const path = storage.get(key);
   if (!card || !path) return;
   const link = all("#results a").find((a) => a.pathname === "/read/" + path);
-  if (!link) return;
+  // Today's plan may already point there: the same link twice is noise.
+  if (!link || all("[data-plan-link]").some((a) => a.href === link.href)) return;
   byId("resume").href = link.href;
   byId("resume").textContent = link.querySelector(".f-title").firstChild.textContent;
   card.hidden = false;
 };
 
 // Lessons have no checker, so "read" is the learner's own mark, kept in this browser.
+const READ_KEY = `${NS}.read`;
+const readSet = () => {
+  const stored = parsed(READ_KEY, []);
+  return new Set(Array.isArray(stored) ? stored.filter((p) => typeof p === "string") : []);
+};
 const readMarks = () => {
-  const key = `${NS}.read`;
-  let read;
-  try {
-    const stored = JSON.parse(storage.get(key) ?? "[]");
-    read = new Set(Array.isArray(stored) ? stored.filter((p) => typeof p === "string") : []);
-  } catch {
-    read = new Set();
-  }
+  const read = readSet();
   const paint = (changed) => {
     for (const el of all("[data-lesson]")) {
       const now = read.has(el.dataset.lesson);
@@ -83,7 +91,7 @@ const readMarks = () => {
     box.closest("label").hidden = false;
     box.addEventListener("change", () => {
       read[box.checked ? "add" : "delete"](box.dataset.readToggle);
-      if (!storage.set(key, JSON.stringify([...read])))
+      if (!storage.set(READ_KEY, JSON.stringify([...read])))
         box.closest("section").querySelector(".muted").textContent =
           "Browser storage is unavailable, so this mark won't be kept.";
       paint(true);
@@ -91,6 +99,43 @@ const readMarks = () => {
   }
   paint();
 };
+
+// The question bank a page carries (#bank: ids and places, no text) with the answers this browser
+// holds, counted as practice.js counts them. Read only: practice.js is what records an answer.
+let practice;
+const practiceState = () => {
+  if (practice !== undefined) return practice;
+  practice = null;
+  try {
+    const bank = JSON.parse(byId("bank").textContent);
+    const stored = parsed(`cf.${bank.slug}.reviews`, []);
+    const events = mergeEvents(bank.events, stored);
+    const states = reviewState(events, bank.questions);
+    practice = { bank, events, states, pool: reviewPool(bank.questions, states) };
+  } catch {
+    // No bank on this page, or one this script can't read: the page shows what the server wrote.
+  }
+  return practice;
+};
+
+// A measure against its mark, as on the practice page: the share known, the share missed and the
+// pass notch. Widths go through the CSSOM, which the page's CSP allows.
+const meter = (right, wrong, notch) => {
+  const bar = Object.assign(document.createElement("span"), { className: "meter" });
+  bar.setAttribute("aria-hidden", "true");
+  for (const [cls, share] of [["meter-right", right], ["meter-wrong", wrong]]) {
+    const part = Object.assign(document.createElement("span"), { className: cls });
+    part.style.width = `${Math.round(share * 1000) / 10}%`;
+    bar.append(part);
+  }
+  if (notch) {
+    const mark = Object.assign(document.createElement("span"), { className: "meter-notch" });
+    mark.style.left = `${notch * 100}%`;
+    bar.append(mark);
+  }
+  return bar;
+};
+const span = (className, textContent) => Object.assign(document.createElement("span"), { className, textContent });
 
 // A mark that has just been set pops in and draws its tick.
 const tick = (el) => {
@@ -139,8 +184,11 @@ const examDay = () => {
     else count.replaceChildren(span("exam-num", String(days)), span("exam-words", `days to your exam on ${on}`));
     if (!pace) return;
     const tasks = `${left} core task${left === 1 ? "" : "s"} left`;
+    // New questions are paced the same way, so the last of them isn't met the night before.
+    const fresh = practiceState() ? tally(practiceState().pool, practiceState().states).fresh : 0;
+    const unseen = fresh && days > 1 ? ` ${plural(fresh, "question")} not seen yet: about ${Math.ceil(fresh / days)} a day.` : "";
     pace.textContent =
-      left === 0 ? "Every core task is passed." : days <= 1 ? `${tasks}.` : `${tasks}: about ${Math.ceil(left / days)} a day until the exam.`;
+      (left === 0 ? "Every core task is passed." : days <= 1 ? `${tasks}.` : `${tasks}: about ${Math.ceil(left / days)} a day until the exam.`) + unseen;
   };
   input.addEventListener("change", () => {
     if (input.value) storage.set(key, input.value);
@@ -148,6 +196,166 @@ const examDay = () => {
     paint();
   });
   paint();
+};
+
+// When a review comes round, in the learner's words.
+const DAY = 86_400_000;
+const comesRound = (ts, now = Date.now()) => {
+  const days = Math.round((ts - now) / DAY);
+  if (days <= 0) return "later today";
+  return days === 1 ? "tomorrow" : `in ${days} days`;
+};
+
+// Today's plan (home): the server wrote the steps; here they learn what only this browser knows,
+// which lessons are read and which reviews have come round, and the first open step becomes the
+// loud one. `.ready` shows the list (the style sheet holds it back so no step changes in view).
+const REVIEW_SET = 20;
+const todayPlan = () => {
+  const date = document.querySelector("[data-today-date]");
+  if (date) date.textContent = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
+  const plan = document.querySelector("[data-plan]");
+  if (!plan) return;
+  const parts = (li) => ({ link: li.querySelector("[data-plan-link]"), note: li.querySelector("[data-plan-note]"), go: li.querySelector("[data-plan-go]"), mark: li.querySelector(".plan-label .mark") });
+  // Writes a step: a title that links (or plain words when there is nothing to open), a note, a button.
+  const write = (li, { title, href = "", note = "", go = "", state = "" }) => {
+    const { link, note: line, go: button } = parts(li);
+    link.textContent = title;
+    if (href) link.href = href;
+    else link.replaceWith(span("plan-words", title));
+    line.replaceChildren(...[note].flat());
+    line.hidden = !line.textContent;
+    button.closest(".plan-go").hidden = !go;
+    if (go) Object.assign(button, { textContent: go, href });
+    li.classList.toggle("is-done", state === "done");
+    li.classList.toggle("is-idle", state === "idle");
+    li.hidden = false;
+  };
+
+  const readStep = (li) => {
+    const lessons = JSON.parse(li.dataset.candidates);
+    const read = readSet();
+    const at = lessons.findIndex((l) => !read.has(l.path));
+    const { where, whereTitle } = li.dataset;
+    const { mark } = parts(li);
+    if (at < 0) {
+      mark.classList.add("read");
+      return write(li, { title: lessons.length === 1 ? `The lesson of ${where} is read` : `All ${lessons.length} lessons of ${where} are read`, state: "done" });
+    }
+    const lesson = lessons[at];
+    mark.dataset.lesson = lesson.path;
+    const place = parsed(`${NS}.place`, {})?.[lesson.path];
+    write(li, {
+      title: lesson.title,
+      href: lesson.href,
+      note: `${lessons.length === 1 ? `The lesson of ${where}` : `Lesson ${at + 1} of ${lessons.length} in ${where}`}${whereTitle ? `: ${whereTitle}` : ""}.${place ? " You are part-way through it." : ""}`,
+      go: place ? "Carry on reading" : "Read this lesson",
+    });
+  };
+
+  const reviewStep = (li, { events, states, pool }) => {
+    const t = tally(pool, states);
+    const answered = activity(events).days.at(-1).count;
+    const { mark } = parts(li);
+    const due = Math.min(t.due, REVIEW_SET);
+    const next = Math.min(...pool.map((q) => states.get(q.id)).filter((st) => st.seen).map((st) => st.due));
+    const done = (title, note) => {
+      mark.className = "mark pass";
+      write(li, { title, note, state: "done" });
+    };
+    if (due && answered < REVIEW_SET)
+      return write(li, {
+        title: `Review ${plural(due, "question")}`,
+        href: practiceHref({ kind: "due", count: due, go: true }),
+        note: t.due > due ? `${t.due} are due. These ${due} have waited longest: about ${due} minutes.` : `Due again from earlier sessions: about ${plural(due, "minute")}.`,
+        go: "Start the review",
+      });
+    if (due) {
+      // A day's worth is answered: the rest can wait, and is one link away.
+      const more = Object.assign(document.createElement("a"), { href: practiceHref({ kind: "due", count: due, go: true }), textContent: `Review ${due} more` });
+      return done(`${answered} questions answered today`, [`${t.due} are still due. `, more]);
+    }
+    if (answered) return done("Reviews are done for today", Number.isFinite(next) ? `The next one comes round ${comesRound(next)}.` : "");
+    // Nothing due: new questions, on the first lesson you have read that still has some.
+    const fresh = tallyBy(pool, states, (q) => q.lesson);
+    const read = readSet();
+    // (A lesson counts as known ground once you have read it, or passed its module's drills.)
+    const lesson = all(".map .mod-body .lesson > .mark[data-lesson]").find((m) => (read.has(m.dataset.lesson) || m.closest(".mod.complete")) && fresh.get(m.dataset.lesson)?.fresh);
+    if (lesson) {
+      const n = Math.min(fresh.get(lesson.dataset.lesson).fresh, 10);
+      const title = lesson.nextElementSibling.firstChild.textContent;
+      return write(li, {
+        title: `Practise ${n} new ${n === 1 ? "question" : "questions"}`,
+        href: practiceHref({ scope: `lesson:${lesson.dataset.lesson}`, kind: "new", count: n, go: true }),
+        note: read.has(lesson.dataset.lesson) ? `On “${title}”, which you have read.` : `On “${title}”: you have passed that module's drills.`,
+        go: "Start practising",
+      });
+    }
+    if (t.seen) return done("Nothing is due today", Number.isFinite(next) ? `The next review comes round ${comesRound(next)}.` : "");
+    write(li, { title: "No reviews yet", href: "/practice", note: "Each lesson ends with its questions. The ones you practise come back here.", state: "idle" });
+  };
+
+  const steps = Object.fromEntries(all("[data-step]", plan).map((li) => [li.dataset.step, li]));
+  if (steps.read) readStep(steps.read);
+  if (steps.review && practiceState()) reviewStep(steps.review, practiceState());
+  const open = all("[data-step]", plan).filter((li) => !li.hidden && !li.matches(".is-done, .is-idle"));
+  for (const li of all("[data-step]", plan)) li.classList.toggle("is-now", li === open[0]);
+  const done = document.querySelector("[data-plan-done]");
+  if (done) done.hidden = open.length > 0;
+  plan.classList.add("ready");
+};
+
+// The course map (home): how many lessons of each module are read and how many of its questions you
+// know, drawn against the pass mark; a module opens when a link lands on it.
+const courseMap = () => {
+  const map = document.querySelector(".map");
+  if (!map) return;
+  const read = readSet();
+  for (const mod of all(".mod", map)) {
+    const marks = all(".mod-body .lesson > .mark[data-lesson]", mod);
+    const out = mod.querySelector("[data-mod-read]");
+    if (out && marks.length) out.textContent = `${marks.filter((m) => read.has(m.dataset.lesson)).length} of ${marks.length} read`;
+  }
+  const reveal = () => {
+    const target = location.hash.length > 1 && byId(decodeURIComponent(location.hash.slice(1)));
+    const fold = target && target.matches(".map > li") && target.querySelector("details");
+    if (fold) fold.open = true;
+  };
+  addEventListener("hashchange", reveal);
+  reveal();
+  // One button opens every module (to scan or search the whole course), and folds them back.
+  const button = document.querySelector("[data-map-all]");
+  if (button) {
+    const folds = all("details", map);
+    const first = folds.filter((d) => d.open);
+    button.hidden = folds.length < 2 || first.length === folds.length;
+    button.addEventListener("click", () => {
+      const open = button.getAttribute("aria-pressed") !== "true";
+      for (const d of folds) d.open = open || first.includes(d);
+      button.setAttribute("aria-pressed", String(open));
+      button.textContent = open ? "Fold the modules" : "Open every module";
+    });
+  }
+  const state = practiceState();
+  if (!state) return;
+  const { bank, states, pool } = state;
+  const notch = bank.exam?.passing?.raw ?? null;
+  const draw = (el, t, words) => {
+    if (!t) return;
+    const text = span("know-text", `${t.known} of ${t.total}`);
+    text.append(span("mod-word", " known"));
+    el.querySelector(".know-text").replaceWith(meter(t.known / t.total, (t.seen - t.known) / t.total, notch), text);
+    if (words) el.title = words;
+  };
+  const byModule = tallyBy(pool, states, (q) => q.module);
+  const byLesson = tallyBy(pool, states, (q) => q.lesson);
+  // The column is a count until this browser's answers are in it.
+  for (const head of all("[data-know-head]")) head.textContent = "Questions you know";
+  for (const el of all("[data-know-module]", map)) draw(el, byModule.get(el.dataset.knowModule));
+  for (const el of all("[data-know-lesson]", map)) draw(el, byLesson.get(el.dataset.knowLesson), "Practise this lesson's questions");
+  for (const el of all("[data-practise-note]", map)) {
+    const t = byModule.get(el.dataset.practiseNote);
+    if (t) el.textContent = [t.due ? `${t.due} due for review` : "", t.fresh ? `${t.fresh} not seen yet` : ""].filter(Boolean).join(", ");
+  }
 };
 
 // What Find knows about a row that isn't a command: its title, then its other words (what kind of
@@ -874,8 +1082,10 @@ const shortcuts = () => {
 // Start last, once every declaration above is initialized.
 display();
 shortcuts();
+todayPlan();
 lastPage();
 readMarks();
+courseMap();
 finder();
 codeTools();
 rail();
