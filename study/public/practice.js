@@ -367,7 +367,7 @@ const start = (bank) => {
     sum.textContent = [
       `You have seen ${all.seen} of ${plural(all.total, "question")} and know ${all.known}.`,
       held ? `${held} of the ${all.total} ${held === 1 ? "has" : "have"} come in from mock exams you have taken.` : "",
-      !passRaw || !Object.keys(bank.forms ?? {}).length ? "" : best < 0 ? `You have not taken a mock exam yet; the pass mark is ${percent(passRaw)}.` : `Your best mock exam is ${percent(best)}, ${best >= passRaw ? "over" : "under"} the pass mark of ${percent(passRaw)}.`,
+      !passRaw || !Object.keys(bank.forms ?? {}).length ? "" : best < 0 ? held ? `The pass mark is ${percent(passRaw)}.` : `You have not taken a mock exam yet; the pass mark is ${percent(passRaw)}.` : `Your best mock exam is ${percent(best)}, ${best >= passRaw ? "over" : "under"} the pass mark of ${percent(passRaw)}.`,
     ].filter(Boolean).join(" ");
     const text = (t) => (t.seen ? `${t.seen} of ${t.total} seen, ${t.known} known` : `${plural(t.total, "question")}, none answered yet`);
     const press = (scope, t) => {
