@@ -559,8 +559,10 @@
 }
 
 /* ---------- The dashboard's card and the end of a lesson ---------- */
+/* On the dashboard the highlighter belongs to today's plan, so the card's first line is plain. */
 .practice-summary .choice-title {
-  font-size: 1.5rem;
+  font-size: 1.4rem;
+  background: none;
 }
 .practice-summary .choice-title + .run-row,
 .practice-summary .choice-calm + .run-row {
